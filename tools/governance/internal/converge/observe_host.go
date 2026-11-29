@@ -128,9 +128,9 @@ func BuildHostNodes(deps HostObserverDeps) []Node {
 			},
 			converge: callConvergeAction(NodeContainerCore, deps.StartContainers),
 		},
-		buildDelegatedHostNode(NodeHostVaultAudit, StageBastionObservability, []string{"terraform.foundation_vault_bastion"}, false, deps.InspectVaultAudit, deps.ApplyVaultAudit),
-		buildDelegatedHostNode(NodeHostTelemetry, StageBastionObservability, []string{"terraform.foundation_vault_bastion"}, true, deps.InspectTelemetry, deps.ApplyTelemetry),
-		buildDelegatedHostNode(NodeHostVaultLogShipper, StageBastionObservability, []string{"terraform.foundation_vault_bastion"}, true, deps.InspectVaultLogShipper, deps.ApplyVaultLogShipper),
+		buildDelegatedHostNode(NodeHostVaultAudit, StageBastionObservability, []string{NodeTerraformFoundationVaultBastion}, false, deps.InspectVaultAudit, deps.ApplyVaultAudit),
+		buildDelegatedHostNode(NodeHostTelemetry, StageBastionObservability, []string{NodeTerraformFoundationVaultBastion}, true, deps.InspectTelemetry, deps.ApplyTelemetry),
+		buildDelegatedHostNode(NodeHostVaultLogShipper, StageBastionObservability, []string{NodeTerraformFoundationVaultBastion}, true, deps.InspectVaultLogShipper, deps.ApplyVaultLogShipper),
 	}
 }
 
