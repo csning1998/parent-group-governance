@@ -135,13 +135,13 @@ services:
     command:
       - run
       - --server.http.listen-addr=127.0.0.1:12345
-      - --storage.path=/var/lib/alloy/data
+      - --storage.path=/var/lib/alloy
       - /etc/alloy/config.alloy
     volumes:
       - ./vault/logs:/opt/vault/logs:ro
       - ./vault/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - ./vault/alloy/pki-root-ca.pem:/etc/alloy/pki-root-ca.pem:ro
-      - ./vault/alloy/data:/var/lib/alloy/data
+      - ./vault/alloy/data:/var/lib/alloy
     user: "${HOST_UID}:${HOST_GID}"
     network_mode: "host"
     userns_mode: keep-id

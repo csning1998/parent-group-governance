@@ -13,6 +13,7 @@ type composeShipperDoc struct {
 		Image       string   `yaml:"image"`
 		Container   string   `yaml:"container_name"`
 		Profiles    []string `yaml:"profiles"`
+		Command     []string `yaml:"command"`
 		Volumes     []string `yaml:"volumes"`
 		NetworkMode string   `yaml:"network_mode"`
 		UsernsMode  string   `yaml:"userns_mode"`
@@ -65,38 +66,7 @@ func TestVaultServerLogFileAndAlloyComposeContract(t *testing.T) {
 	if !slices.Contains(vaultSvc.Volumes, "./vault/logs:/opt/vault/logs") {
 		t.Errorf("compose.yml vault-server volumes = %v, want ./vault/logs:/opt/vault/logs", vaultSvc.Volumes)
 	}
-
-	shipper, ok := compose.Services["vault-log-shipper"]
-	if !ok {
-		t.Fatalf("compose.yml missing vault-log-shipper service")
-	}
-	if shipper.Image != "docker.io/grafana/alloy:v1.10.0" {
-		t.Errorf("vault-log-shipper image = %q, want docker.io/grafana/alloy:v1.10.0", shipper.Image)
-	}
-	if !slices.Equal(shipper.Profiles, []string{"host-log-shipper"}) {
-		t.Errorf("vault-log-shipper profiles = %v, want [host-log-shipper]", shipper.Profiles)
-	}
-	if shipper.NetworkMode != "host" || shipper.UsernsMode != "keep-id" {
-		t.Errorf("vault-log-shipper network_mode=%q userns_mode=%q, want host and keep-id", shipper.NetworkMode, shipper.UsernsMode)
-	}
-	for _, wantVol := range []string{
-		"./vault/logs:/opt/vault/logs:ro",
-		"./vault/alloy/config.alloy:/etc/alloy/config.alloy:ro",
-		"./vault/alloy/pki-root-ca.pem:/etc/alloy/pki-root-ca.pem:ro",
-		"./vault/alloy/data:/var/lib/alloy/data",
-	} {
-		if !slices.Contains(shipper.Volumes, wantVol) {
-			t.Errorf("vault-log-shipper volumes = %v, missing %q", shipper.Volumes, wantVol)
-		}
-	}
-	for _, vol := range shipper.Volumes {
-		if strings.HasSuffix(vol, ":z") || strings.HasSuffix(vol, ":Z") {
-			t.Errorf("vault-log-shipper volume %q must not declare :z or :Z", vol)
-		}
-		if strings.Contains(vol, "./vault/audit") || strings.Contains(vol, "./vault/tls") {
-			t.Errorf("vault-log-shipper volume %q must not mount vault/audit or vault/tls", vol)
-		}
-	}
+	assertAlloyShipperCompose(t, compose)
 
 	topo := mustReadYAML[topologyLogRendezvousDoc](t, filepath.Join(repoRoot, "workstation-topology.yaml"))
 	if topo.HostLogRendezvous.NetworkName != "host-log-rendezvous" ||
@@ -117,6 +87,49 @@ func TestVaultServerLogFileAndAlloyComposeContract(t *testing.T) {
 	for _, want := range []string{`ca_file     = "/etc/alloy/pki-root-ca.pem"`, `server_name`} {
 		if !strings.Contains(alloyTpl, want) {
 			t.Errorf("alloy-config.alloy.j2 missing %q", want)
+		}
+	}
+}
+
+func assertAlloyShipperCompose(t *testing.T, compose composeShipperDoc) {
+	t.Helper()
+	shipper, ok := compose.Services["vault-log-shipper"]
+	if !ok {
+		t.Fatalf("compose.yml missing vault-log-shipper service")
+	}
+	if shipper.Image != "docker.io/grafana/alloy:v1.10.0" {
+		t.Errorf("vault-log-shipper image = %q, want docker.io/grafana/alloy:v1.10.0", shipper.Image)
+	}
+	if !slices.Equal(shipper.Profiles, []string{"host-log-shipper"}) {
+		t.Errorf("vault-log-shipper profiles = %v, want [host-log-shipper]", shipper.Profiles)
+	}
+	if shipper.NetworkMode != "host" || shipper.UsernsMode != "keep-id" {
+		t.Errorf("vault-log-shipper network_mode=%q userns_mode=%q, want host and keep-id", shipper.NetworkMode, shipper.UsernsMode)
+	}
+	if !slices.Contains(shipper.Command, "--storage.path=/var/lib/alloy") {
+		t.Errorf("vault-log-shipper command = %v, want --storage.path=/var/lib/alloy", shipper.Command)
+	}
+	for _, wantVol := range []string{
+		"./vault/logs:/opt/vault/logs:ro",
+		"./vault/alloy/config.alloy:/etc/alloy/config.alloy:ro",
+		"./vault/alloy/pki-root-ca.pem:/etc/alloy/pki-root-ca.pem:ro",
+		"./vault/alloy/data:/var/lib/alloy",
+	} {
+		if !slices.Contains(shipper.Volumes, wantVol) {
+			t.Errorf("vault-log-shipper volumes = %v, missing %q", shipper.Volumes, wantVol)
+		}
+	}
+	assertAlloyShipperVolumeIsolation(t, shipper.Volumes)
+}
+
+func assertAlloyShipperVolumeIsolation(t *testing.T, volumes []string) {
+	t.Helper()
+	for _, vol := range volumes {
+		if strings.HasSuffix(vol, ":z") || strings.HasSuffix(vol, ":Z") {
+			t.Errorf("vault-log-shipper volume %q must not declare :z or :Z", vol)
+		}
+		if strings.Contains(vol, "./vault/audit") || strings.Contains(vol, "./vault/tls") {
+			t.Errorf("vault-log-shipper volume %q must not mount vault/audit or vault/tls", vol)
 		}
 	}
 }
