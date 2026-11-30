@@ -24,6 +24,8 @@ const (
 	AccessRoleAdministrator AccessRole = "administrator"
 	// AccessRoleCredentialRotator identifies the operator proxy with credential rotation privileges.
 	AccessRoleCredentialRotator AccessRole = "credential-rotator"
+	// AccessRoleBreakGlassRoot identifies the operator proxy for emergency generate-root recovery.
+	AccessRoleBreakGlassRoot AccessRole = "break-glass-root"
 )
 
 const (
@@ -67,14 +69,14 @@ type IdentityRole struct {
 func (o OperatorVaultProxy) ResolveIdentityRole(name string) IdentityRole {
 	role := IdentityRole{AccessTier: accessTierTenant, OwnerCode: name}
 	switch {
-	case name == string(AccessRoleAdministrator) || name == string(AccessRoleCredentialRotator):
+	case name == string(AccessRoleAdministrator) || name == string(AccessRoleCredentialRotator) || name == string(AccessRoleBreakGlassRoot):
 		role = IdentityRole{AccessTier: name, OwnerCode: o.GovernanceOwnerCode}
 	case strings.HasPrefix(name, accessTierCredentialDistributor+"-"):
 		role = IdentityRole{AccessTier: accessTierCredentialDistributor, OwnerCode: strings.TrimPrefix(name, accessTierCredentialDistributor+"-")}
 	case strings.HasPrefix(name, accessTierConsumer+"-"):
 		role = IdentityRole{AccessTier: accessTierConsumer, OwnerCode: strings.TrimPrefix(name, accessTierConsumer+"-")}
 	}
-	if role.AccessTier != string(AccessRoleCredentialRotator) {
+	if role.AccessTier != string(AccessRoleCredentialRotator) && role.AccessTier != string(AccessRoleBreakGlassRoot) {
 		role.StateBackendPath = role.OwnerCode + "/terraform/state-backend"
 	}
 	return role

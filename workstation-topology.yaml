@@ -137,6 +137,8 @@ operator_vault_proxy:
       allowed_read_secret_paths: *organization_secret_reads
       allowed_write_secret_paths: []
       allowed_read_registry_paths: *platform_registry_reads
+    break-glass-root:
+      listen_port: 8223
 
 # Credential Lifecycle Plane: Automated service password rotation registry.
 service_admin_passwords:

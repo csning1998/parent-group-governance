@@ -106,10 +106,45 @@ func TestResolveProxyEndpointRequiresTheIdentityOfTheAccess(t *testing.T) {
 		"credential-distributor-example-governance": {ListenPort: 1},
 		"example-tenant": {ListenPort: 2},
 	}}}
-	for _, access := range []AccessRole{AccessRoleCredentialRotator, AccessRoleAdministrator} {
+	for _, access := range []AccessRole{AccessRoleCredentialRotator, AccessRoleAdministrator, AccessRoleBreakGlassRoot} {
 		if _, err := topo.ResolveProxyEndpoint("/home/u", access); err == nil {
 			t.Errorf("ResolveProxyEndpoint(%s) error = nil, want a rejection", access)
 		}
+	}
+}
+
+func TestResolveProxyEndpointBreakGlassRoot(t *testing.T) {
+	path := writeTopology(t, `vault_bastion:
+  loopback_ip: "127.0.0.1"
+  publish_ip: "172.16.0.1"
+  api_port: 8200
+operator_vault_proxy:
+  user_config_dir: ".config/vault-proxy"
+  placeholder_token: "proxy-supplied"
+  identities:
+    administrator:
+      listen_port: 8212
+    break-glass-root:
+      listen_port: 8223
+`)
+	topo, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	got, err := topo.ResolveProxyEndpoint("/home/u", AccessRoleBreakGlassRoot)
+	if err != nil {
+		t.Fatalf("ResolveProxyEndpoint(break-glass-root): %v", err)
+	}
+	want := ProxyEndpoint{
+		Identity:   "break-glass-root",
+		Address:    "https://127.0.0.1:8223",
+		CACert:     "/home/u/.config/vault-proxy/ca.pem",
+		ClientCert: "/home/u/.config/vault-proxy/break-glass-root/client.pem",
+		ClientKey:  "/home/u/.config/vault-proxy/break-glass-root/client-key.pem",
+		Token:      "proxy-supplied",
+	}
+	if got != want {
+		t.Errorf("ResolveProxyEndpoint(break-glass-root) = %+v, want %+v", got, want)
 	}
 }
 
@@ -158,6 +193,7 @@ func TestResolveIdentityRole(t *testing.T) {
 	cases := map[string]IdentityRole{
 		"administrator":                         {AccessTier: "administrator", OwnerCode: "example-governance", StateBackendPath: "example-governance/terraform/state-backend"},
 		"credential-rotator":                    {AccessTier: "credential-rotator", OwnerCode: "example-governance"},
+		"break-glass-root":                      {AccessTier: "break-glass-root", OwnerCode: "example-governance"},
 		"credential-distributor-example-tenant": {AccessTier: "credential-distributor", OwnerCode: "example-tenant", StateBackendPath: "example-tenant/terraform/state-backend"},
 		"consumer-example-tenant":               {AccessTier: "consumer", OwnerCode: "example-tenant", StateBackendPath: "example-tenant/terraform/state-backend"},
 		"example-tenant":                        {AccessTier: "tenant", OwnerCode: "example-tenant", StateBackendPath: "example-tenant/terraform/state-backend"},

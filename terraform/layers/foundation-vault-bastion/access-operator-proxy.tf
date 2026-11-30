@@ -1,6 +1,5 @@
 
-# Each operator identity of workstation-topology.yaml logs in through its Vault Proxy with a client certificate,
-# which the ML-DSA-87 CA of vault/tls signs. A role admits the CN of its own identity alone.
+# Each Vault Proxy role pins authentication to its own CN signed by the vault/tls ML-DSA-87 CA to isolate operator identities.
 locals {
   operator_proxy = local.workstation.operator_vault_proxy
 
@@ -8,12 +7,12 @@ locals {
   operator_identity_roles = {
     for name in keys(local.operator_proxy.identities) : name => {
       access_tier = (
-        contains(["administrator", "credential-rotator"], name) ? name :
+        contains(["administrator", "credential-rotator", "break-glass-root"], name) ? name :
         startswith(name, "credential-distributor-") ? "credential-distributor" :
         startswith(name, "consumer-") ? "consumer" : "tenant"
       )
       owner_code = (
-        contains(["administrator", "credential-rotator"], name) ? local.governance_owner :
+        contains(["administrator", "credential-rotator", "break-glass-root"], name) ? local.governance_owner :
         startswith(name, "credential-distributor-") ? trimprefix(name, "credential-distributor-") :
         startswith(name, "consumer-") ? trimprefix(name, "consumer-") : name
       )
@@ -35,11 +34,14 @@ locals {
   operator_credential_rotator_identities = {
     for name, identity in local.operator_proxy.identities : name => identity if local.operator_identity_roles[name].access_tier == "credential-rotator"
   }
+  operator_break_glass_root_identities = {
+    for name, identity in local.operator_proxy.identities : name => identity if local.operator_identity_roles[name].access_tier == "break-glass-root"
+  }
 
-  # Maps every identity executing Terraform to the GitLab state token path of its owner, excluding credential-rotator.
-  # The administrator policy writes every path of the map.
+  # The administrator policy derives state token write paths from this map, restricting access to Terraform operators alone.
   operator_state_backend_paths = {
-    for name, role in local.operator_identity_roles : name => "${role.owner_code}/terraform/state-backend" if role.access_tier != "credential-rotator"
+    for name, role in local.operator_identity_roles : name => "${role.owner_code}/terraform/state-backend"
+    if role.access_tier != "credential-rotator" && role.access_tier != "break-glass-root"
   }
 
   # The administrator identity manages every mount, auth method, and audit device declared by this layer.
@@ -55,6 +57,7 @@ locals {
     { for name, policy in vault_policy.operator_consumer : name => [policy.name] },
     { for name, policy in vault_policy.operator_administrator : name => [policy.name] },
     { for name, policy in vault_policy.operator_credential_rotator : name => [policy.name] },
+    { for name, policy in vault_policy.operator_break_glass_root : name => [policy.name] },
     { for name in keys(local.operator_tenant_identities) : name => [vault_policy.tenant_terraform_operator[name].name, vault_policy.registry_reader[name].name] },
   )
 }
@@ -69,8 +72,8 @@ resource "terraform_data" "operator_identities_validation" {
 
   lifecycle {
     precondition {
-      condition     = contains(keys(local.operator_proxy.identities), "administrator") && contains(keys(local.operator_proxy.identities), "credential-rotator")
-      error_message = "workstation-topology.yaml MUST declare the identities administrator and credential-rotator."
+      condition     = contains(keys(local.operator_proxy.identities), "administrator") && contains(keys(local.operator_proxy.identities), "credential-rotator") && contains(keys(local.operator_proxy.identities), "break-glass-root")
+      error_message = "workstation-topology.yaml MUST declare the identities administrator, credential-rotator, and break-glass-root."
     }
     precondition {
       condition     = alltrue([for role in values(local.operator_identity_roles) : can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", role.owner_code))])
@@ -160,8 +163,7 @@ resource "vault_policy" "operator_consumer" {
   })
 }
 
-# The administrator identity replaces the root token after the bootstrap. The identity writes policies and auth roles,
-# hence the identity equals root in capability, while the token expires, binds the loopback, and names the identity.
+# Replaces the bootstrap root token with an expiring, loopback-bound, attributable identity for ongoing policy and auth administration.
 resource "vault_policy" "operator_administrator" {
   for_each = local.operator_administrator_identities
 
@@ -182,8 +184,7 @@ resource "vault_policy" "operator_administrator" {
         "${local.operator_proxy.state_backend.vault_kv_mount}/delete/${local.governance_owner}/*"   = { capabilities = local.acl_capability.kv_version }
         "${local.operator_proxy.state_backend.vault_kv_mount}/destroy/${local.governance_owner}/*"  = { capabilities = local.acl_capability.kv_version }
       },
-      # The administrator identity writes repository backend tokens and distributor credentials
-      # since tenant policies are scoped to the owner code of each tenant alone and the bootstrap root token is revoked.
+      # Grants administrator write access across tenant namespaces to provision state tokens and distributor secrets after bootstrap root revocation.
       merge(
         [
           for p in distinct(concat(
@@ -243,6 +244,20 @@ resource "vault_policy" "operator_credential_rotator" {
       "${password.vault_kv_mount}/data/${password.vault_kv_path}"     = { capabilities = local.acl_capability.kv_rotate }
       "${password.vault_kv_mount}/metadata/${password.vault_kv_path}" = { capabilities = local.acl_capability.read }
     }]...)
+  })
+}
+
+# The break-glass-root identity manages generate-root attempts without sudo or secret read access (ADR-145).
+resource "vault_policy" "operator_break_glass_root" {
+  for_each = local.operator_break_glass_root_identities
+
+  provider = vault.bastion
+  name     = "operator-${each.key}"
+  policy = jsonencode({
+    path = {
+      "sys/generate-root/attempt" = { capabilities = ["read", "update", "delete"] }
+      "sys/generate-root/update"  = { capabilities = ["update"] }
+    }
   })
 }
 

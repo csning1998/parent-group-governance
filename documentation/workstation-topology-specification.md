@@ -139,10 +139,10 @@ The `operator_vault_proxy` map configures workstation local forwarding proxies. 
     - `allowed_read_registry_paths` (`list(string)`): Registry domains below `platform/`, such as `platform/ai-provider` declared by `credential-distributor` and `consumer`.
     - `code_reviewer_variable_projects` (`list(string)`): Project paths below the top level group, such as `platform-engineering-lab/platform-foundation`. Each listed project receives the code reviewer bot variables from `./governance credentials issue code-reviewer-variables`. The CLI prefixes the top level group of the origin remote. Only `workstation-topology.yaml` grants a project the bot tokens. A project cannot register itself.
 - Naming: The identity key determines the access tier and the owner code. The file declares neither field.
-    - `administrator` and `credential-rotator` map to the tier of the same name and `governance_owner_code`.
+    - `administrator`, `credential-rotator`, and `break-glass-root` map to the tier of the same name and `governance_owner_code`.
     - `credential-distributor-<owner code>` and `consumer-<owner code>` map to the tier of the prefix and the owner code after the prefix.
     - Every other key is a tenant. The key equals the owner code of the tenant.
-    - Every identity except `credential-rotator` reads the GitLab token of its owner at `<owner code>/terraform/state-backend`. `vault-proxy-env` exports the token as `TF_HTTP_PASSWORD`.
+    - Every identity except `credential-rotator` and `break-glass-root` reads the GitLab token of its owner at `<owner code>/terraform/state-backend`. `vault-proxy-env` exports the token as `TF_HTTP_PASSWORD`.
     - The Go package `internal/topology`, the locals of `access-operator-proxy.tf`, and the template `vault-proxy-env.sh.j2` implement the same rule.
 
 ### Item C. Credential Lifecycle Plane: `service_admin_passwords`
@@ -184,14 +184,15 @@ The CLI derives the GitLab REST API URL and the runner URL from the origin remot
 
 ## Section 4. Operator Identity Contract
 
-The four operator identities defined in `operator_vault_proxy.identities` fulfill distinct security boundaries:
+The primary operator identities defined in `operator_vault_proxy.identities` fulfill distinct security boundaries:
 
-| Identity                                       | Access Tier            | Listen Port | Primary Scope   |
-| ---------------------------------------------- | ---------------------- | ----------- | --------------- |
-| credential-distributor-parent-group-governance | credential-distributor | 8210        | Read only CI/CD |
-| platform-foundation                            | tenant                 | 8211        | Tenant Scope    |
-| administrator                                  | administrator          | 8212        | Bastion Admin   |
-| credential-rotator                             | credential-rotator     | 8213        | Password Rotate |
+| Identity                                       | Access Tier            | Listen Port | Primary Scope      |
+| ---------------------------------------------- | ---------------------- | ----------- | ------------------ |
+| credential-distributor-parent-group-governance | credential-distributor | 8210        | Read only CI/CD    |
+| platform-foundation                            | tenant                 | 8211        | Tenant Scope       |
+| administrator                                  | administrator          | 8212        | Bastion Admin      |
+| credential-rotator                             | credential-rotator     | 8213        | Password Rotate    |
+| break-glass-root                               | break-glass-root       | 8223        | Root Token Recover |
 
 1. `credential-distributor-parent-group-governance`:
     - Role: Distributes CI/CD credentials, runner tokens, and publication keys to repository setup scripts.
@@ -205,6 +206,9 @@ The four operator identities defined in `operator_vault_proxy.identities` fulfil
 4. `credential-rotator`:
     - Role: Executes automated password rotation for registered infrastructure services via `./governance credentials rotate`.
     - Rights: Scoped read and write permissions restricted exclusively to secret paths declared in `service_admin_passwords`.
+5. `break-glass-root`:
+    - Role: Executes emergency root token generation via `./governance vault generate-root` using unseal key quorum.
+    - Rights: Scoped solely to `sys/generate-root/attempt` (`read`, `update`, `delete`) and `sys/generate-root/update` (`update`) without `sudo` or state backend access.
 
 ## Section 5. Consuming Codebase Reference
 
