@@ -1,0 +1,3 @@
+# Managed by Ansible role workstation_vault_proxy.
+# Monitors break-glass-root private key reads (ADR-145).
+-a always,exit -F arch=b64 -F path={{ _workstation_vault_proxy_base_dir }}/break-glass-root/client-key.pem -F perm=r -F key=vault-break-glass-key

@@ -1,4 +1,3 @@
 # Managed by Ansible role workstation_libvirt.
-# Monitors Bastion Vault config edits and break-glass-root private key reads (ADR-145).
--w {{ workstation_libvirt_vault.config_path }} -p wa -k vault-break-glass-config
--w {{ ansible_facts.getent_passwd[workstation_libvirt_operator_user][4] }}/.config/vault-proxy/break-glass-root/client-key.pem -p r -k vault-break-glass-key
+# Monitors Bastion Vault config writes (ADR-145).
+-a always,exit -F arch=b64 -F path={{ workstation_libvirt_vault.config_path }} -F perm=wa -F key=vault-break-glass-config

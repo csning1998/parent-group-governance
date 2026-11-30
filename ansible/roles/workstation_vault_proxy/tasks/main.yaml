@@ -33,3 +33,6 @@
 
 - name: "Section E. Install vault-proxy-env to print the environment of an identity"
   ansible.builtin.include_tasks: E-env.yaml
+
+- name: "Section F. Monitor break-glass-root private key reads with auditd"
+  ansible.builtin.include_tasks: F-break-glass-auditd.yaml
