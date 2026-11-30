@@ -12,11 +12,19 @@ locals {
     ]
   }
 
-  # A tenant manages leaf roles only on a constrained leaf mount of the tenant. A constrained leaf mount cannot issue a Bastion name.
-  tenant_leaf_mounts = {
+  # A tenant manages leaf roles only on a constrained leaf mount where tenant_manages_roles is enabled.
+  tenant_managed_leaf_mounts = {
     for code in keys(local.tenants) : code => [
       for mount, spec in local.constrained_intermediates : vault_mount.pki_constrained[mount].path
-      if spec.owner == code && spec.max_path_length == 0
+      if spec.owner == code && spec.max_path_length == 0 && spec.tenant_manages_roles
+    ]
+  }
+
+  # Bastion-owned leaf roles grant read and issue only, preventing the tenant from widening CN or TTL bounds.
+  tenant_bastion_role_leaf_mounts = {
+    for code in keys(local.tenants) : code => [
+      for mount, spec in local.constrained_intermediates : vault_mount.pki_constrained[mount].path
+      if spec.owner == code && spec.max_path_length == 0 && !spec.tenant_manages_roles
     ]
   }
 
@@ -41,13 +49,26 @@ locals {
         { path = "auth/${vault_auth_backend.approle.path}/role/${code}-*", capability = "manage", assign_scope = "approle" },
         { path = "auth/${vault_jwt_auth_backend.gitlab_saas.path}/role/${code}-*", capability = "manage", assign_scope = "gitlab" },
       ]
-      pki = flatten([
-        for mount in local.tenant_leaf_mounts[code] : [
-          { path = "sys/mounts/${mount}", capability = "read" },
-          { path = "${mount}/roles/${code}-*", capability = "manage" },
-          { path = "${mount}/issue/${code}-*", capability = "issue" },
-        ]
-      ])
+      pki = concat(
+        flatten([
+          for mount in local.tenant_managed_leaf_mounts[code] : [
+            { path = "sys/mounts/${mount}", capability = "read" },
+            { path = "${mount}/roles/${code}-*", capability = "manage" },
+            { path = "${mount}/issue/${code}-*", capability = "issue" },
+          ]
+        ]),
+        flatten([
+          for mount in local.tenant_bastion_role_leaf_mounts[code] : concat(
+            [{ path = "sys/mounts/${mount}", capability = "read" }],
+            flatten([
+              for role_name in lookup(local.constrained_bastion_roles_by_mount, mount, []) : [
+                { path = "${mount}/roles/${role_name}", capability = "read" },
+                { path = "${mount}/issue/${role_name}", capability = "issue" },
+              ]
+            ])
+          )
+        ])
+      )
       cross_tenant = [
         for grant in lookup(local.acl_cross_tenant_grants, code, []) : { path = grant.path, capability = grant.capability }
       ]

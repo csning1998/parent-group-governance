@@ -44,10 +44,10 @@ locals {
     if role.access_tier != "credential-rotator" && role.access_tier != "break-glass-root"
   }
 
-  # The administrator identity manages every mount, auth method, and audit device declared by this layer.
+  # Static mount names keep operator_administrator upstream of vault_mount.pki_constrained because Day-2 applies require access before creating a new mount.
   administrator_mount_paths = concat(
-    [vault_mount.pki_root.path, vault_mount.transit_unseal.path, vault_mount.registry.path],
-    [for mount in vault_mount.pki_constrained : mount.path],
+    ["pki-root", "transit-unseal", "registry"],
+    keys(local.constrained_intermediates),
   )
   administrator_auth_paths  = [vault_auth_backend.approle.path, vault_auth_backend.operator_cert.path, vault_jwt_auth_backend.gitlab_saas.path]
   administrator_audit_paths = [vault_audit.file.path, vault_audit.stdout.path]
