@@ -115,7 +115,7 @@ func (a *app) breakGlassUnauthGenerateRoot(ctx context.Context) error {
 		a.out.Print(ui.Info, msgCancelled)
 		return nil
 	}
-	sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 
 	op, err := a.newVaultOperator()

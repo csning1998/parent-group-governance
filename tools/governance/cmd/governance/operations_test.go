@@ -138,6 +138,16 @@ func TestBreakGlassUnauthCommandAndMenuRegistered(t *testing.T) {
 	}
 }
 
+func TestBreakGlassUnauthTrapsSIGHUP(t *testing.T) {
+	raw, err := os.ReadFile("operations.go")
+	if err != nil {
+		t.Fatalf("read operations.go: %v", err)
+	}
+	if !strings.Contains(string(raw), "syscall.SIGHUP") {
+		t.Error("operations.go breakGlassUnauthGenerateRoot does not trap syscall.SIGHUP")
+	}
+}
+
 func TestGenerateVaultTLSIssuesTheLocalCAOnConfirmation(t *testing.T) {
 	a := newOperationsApp(t, "y", false, administratorOnly())
 	if err := a.generateVaultTLS(context.Background()); err != nil {

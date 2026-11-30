@@ -329,11 +329,17 @@ func assertProbeState(t *testing.T, fn func(context.Context, converge.ObserveMod
 }
 
 func TestInspectHostLibvirtDriftsOnPersistentUnauthenticatedAccess(t *testing.T) {
+	orig0, orig1 := renderedLibvirtFiles[0], renderedLibvirtFiles[1]
+	renderedLibvirtFiles[0], renderedLibvirtFiles[1] = orig1, orig0
+	t.Cleanup(func() {
+		renderedLibvirtFiles[0], renderedLibvirtFiles[1] = orig0, orig1
+	})
+
 	root := t.TempDir()
 	for _, rel := range renderedLibvirtFiles {
 		writePlainFile(t, filepath.Join(root, rel), "x\n")
 	}
-	vaultHCL := filepath.Join(root, renderedLibvirtFiles[0])
+	vaultHCL := filepath.Join(root, "vault", "vault.hcl")
 	writePlainFile(t, vaultHCL, "enable_unauthenticated_access = [\"generate-root\"]\n")
 
 	a := &app{root: root}

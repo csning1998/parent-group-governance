@@ -25,7 +25,10 @@ func TestWorkstationLibvirtDeclaresBreakGlassAuditdRules(t *testing.T) {
 	ansibleDir := mustResolveAnsibleDir(t)
 	roleDir := filepath.Join(ansibleDir, "roles", "workstation_libvirt")
 
-	assertFileContainsAll(t, filepath.Join(roleDir, "tasks", "main.yaml"), []string{"G-break-glass-auditd.yaml"})
+	assertFileContainsAll(t, filepath.Join(roleDir, "tasks", "main.yaml"), []string{
+		"G-break-glass-auditd.yaml",
+		"Section G. Monitor Bastion Vault break-glass config with auditd",
+	})
 	assertFileContainsAll(t, filepath.Join(roleDir, "tasks", "G-break-glass-auditd.yaml"), []string{
 		"workstation-vault-break-glass.rules.j2",
 		"/etc/audit/rules.d/workstation-vault-break-glass.rules",
@@ -70,6 +73,14 @@ func assertFileOmits(t *testing.T, path, forbidden string) {
 	if strings.Contains(string(raw), forbidden) {
 		t.Errorf("%s must not contain %q", filepath.Base(path), forbidden)
 	}
+}
+
+// TestReadmeDocumentsSplitBreakGlassAuditdOwnership verifies README.md matches the split auditd watch ownership across roles.
+func TestReadmeDocumentsSplitBreakGlassAuditdOwnership(t *testing.T) {
+	repoRoot := filepath.Dir(mustResolveAnsibleDir(t))
+	assertFileContainsAll(t, filepath.Join(repoRoot, "README.md"), []string{
+		"`workstation_libvirt` monitors `vault.hcl` writes and `workstation_vault_proxy` monitors `break-glass-root` key reads with `auditd`",
+	})
 }
 
 func assertFileContainsAll(t *testing.T, path string, wants []string) {

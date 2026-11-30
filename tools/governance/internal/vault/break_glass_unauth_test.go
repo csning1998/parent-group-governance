@@ -163,3 +163,88 @@ func TestRunBreakGlassUnauthFailsClosedOnAuditLogFailure(t *testing.T) {
 		t.Errorf("vault.hcl = %q (%v), want untouched", string(got), readErr)
 	}
 }
+
+func TestRunBreakGlassUnauthSkipsReloadAndLogsFailureWhenRestoreFails(t *testing.T) {
+	cfgPath := writeSampleVaultHCL(t)
+	t.Cleanup(func() { _ = os.Chmod(cfgPath, 0o644) })
+
+	reloads := 0
+	var audits []string
+	err := RunBreakGlassUnauth(context.Background(), BreakGlassUnauthOptions{
+		ConfigPath: cfgPath,
+		Container:  "test-vault",
+		AuditLog: func(_ context.Context, msg string) error {
+			audits = append(audits, msg)
+			return nil
+		},
+		Reload: func(_ context.Context, _ string) error {
+			reloads++
+			return nil
+		},
+		Generate: func(_ context.Context) error {
+			return os.Chmod(cfgPath, 0o444)
+		},
+	})
+	if err == nil {
+		t.Fatal("RunBreakGlassUnauth error = nil, want restore error")
+	}
+	if reloads != 1 {
+		t.Errorf("reloads = %d, want 1 (skip cleanup reload when restore fails)", reloads)
+	}
+	if len(audits) != 2 || audits[1] != "emergency unauthenticated generate-root disable failed" {
+		t.Errorf("audits = %q, want second entry \"emergency unauthenticated generate-root disable failed\"", audits)
+	}
+}
+
+func TestRunBreakGlassUnauthLogsFailureWhenCleanupReloadFails(t *testing.T) {
+	cfgPath := writeSampleVaultHCL(t)
+	reloads := 0
+	var audits []string
+	err := RunBreakGlassUnauth(context.Background(), BreakGlassUnauthOptions{
+		ConfigPath: cfgPath,
+		Container:  "test-vault",
+		AuditLog: func(_ context.Context, msg string) error {
+			audits = append(audits, msg)
+			return nil
+		},
+		Reload: func(_ context.Context, _ string) error {
+			reloads++
+			if reloads == 2 {
+				return errors.New("reload failed")
+			}
+			return nil
+		},
+		Generate: func(_ context.Context) error { return nil },
+	})
+	if err == nil {
+		t.Fatal("RunBreakGlassUnauth error = nil, want reload error")
+	}
+	if len(audits) != 2 || audits[1] != "emergency unauthenticated generate-root disable failed" {
+		t.Errorf("audits = %q, want second entry \"emergency unauthenticated generate-root disable failed\"", audits)
+	}
+}
+
+func TestRunBreakGlassUnauthRejectsExistingUnauthenticatedAccess(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "vault.hcl")
+	dirty := sampleVaultHCL + "enable_unauthenticated_access = [\"generate-root\"]\n"
+	if err := os.WriteFile(cfgPath, []byte(dirty), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var called []string
+	err := RunBreakGlassUnauth(context.Background(), BreakGlassUnauthOptions{
+		ConfigPath: cfgPath,
+		AuditLog:   func(context.Context, string) error { called = append(called, "audit"); return nil },
+		Reload:     func(context.Context, string) error { called = append(called, "reload"); return nil },
+		Generate:   func(context.Context) error { called = append(called, "generate"); return nil },
+	})
+	if err == nil || !strings.Contains(err.Error(), "already contains enable_unauthenticated_access") {
+		t.Fatalf("RunBreakGlassUnauth error = %v, want \"already contains enable_unauthenticated_access\"", err)
+	}
+	if len(called) != 0 {
+		t.Errorf("called = %v, want no callbacks when config already contains enable_unauthenticated_access", called)
+	}
+	got, readErr := os.ReadFile(cfgPath)
+	if readErr != nil || string(got) != dirty {
+		t.Errorf("vault.hcl = %q (%v), want untouched", string(got), readErr)
+	}
+}

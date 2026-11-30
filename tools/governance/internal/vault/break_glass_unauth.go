@@ -39,6 +39,9 @@ func RunBreakGlassUnauth(ctx context.Context, opts BreakGlassUnauthOptions) (ret
 	if err != nil {
 		return fmt.Errorf("vault: read %s: %w", opts.ConfigPath, err)
 	}
+	if strings.Contains(string(original), "enable_unauthenticated_access") {
+		return fmt.Errorf("vault: %s already contains enable_unauthenticated_access; restore clean config first", opts.ConfigPath)
+	}
 	if err := opts.AuditLog(ctx, "emergency unauthenticated generate-root enabled"); err != nil {
 		return fmt.Errorf("vault: write break-glass audit log: %w", err)
 	}
@@ -50,8 +53,15 @@ func RunBreakGlassUnauth(ctx context.Context, opts BreakGlassUnauthOptions) (ret
 	defer func() {
 		cleanupCtx := context.WithoutCancel(ctx)
 		restoreErr := os.WriteFile(opts.ConfigPath, original, info.Mode().Perm())
-		reloadErr := opts.Reload(cleanupCtx, opts.Container)
-		auditErr := opts.AuditLog(cleanupCtx, "emergency unauthenticated generate-root disabled")
+		var reloadErr error
+		if restoreErr == nil {
+			reloadErr = opts.Reload(cleanupCtx, opts.Container)
+		}
+		auditMsg := "emergency unauthenticated generate-root disabled"
+		if restoreErr != nil || reloadErr != nil {
+			auditMsg = "emergency unauthenticated generate-root disable failed"
+		}
+		auditErr := opts.AuditLog(cleanupCtx, auditMsg)
 		retErr = errors.Join(retErr, restoreErr, reloadErr, auditErr)
 	}()
 

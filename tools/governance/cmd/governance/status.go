@@ -316,9 +316,10 @@ func (a *app) inspectHostLibvirt(_ context.Context, _ converge.ObserveMode) (con
 }
 
 func (a *app) inspectVaultHCLBreakGlassDrift() (converge.NodeState, string, error) {
-	raw, err := os.ReadFile(filepath.Join(a.root, renderedLibvirtFiles[0]))
+	cfgPath := a.newVaultPaths().ConfigFile()
+	raw, err := os.ReadFile(cfgPath)
 	if err != nil {
-		return "", "", fmt.Errorf("status: read %s: %w", renderedLibvirtFiles[0], err)
+		return "", "", fmt.Errorf("status: read %s: %w", cfgPath, err)
 	}
 	if strings.Contains(string(raw), "enable_unauthenticated_access") {
 		return converge.StateDrifted, "vault/vault.hcl retains persistent enable_unauthenticated_access", nil
