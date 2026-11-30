@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/apenella/go-ansible/v2/pkg/playbook"
 
@@ -195,27 +197,57 @@ func (a *app) addLogRendezvousExtraVars(ctx context.Context, kv vaultKV, extraVa
 	if err != nil {
 		return err
 	}
+	hostIP, err := firstUsableHostIP(cidr)
+	if err != nil {
+		return err
+	}
 	rendezvousIP, err := kv.ReadField(ctx, issuedtokens.VaultField{Mount: rendezvous.Registry.Mount, Path: rendezvous.Registry.Path, Field: rendezvous.Registry.IPField})
 	if err != nil {
 		return err
+	}
+	if hostIP == rendezvousIP {
+		return fmt.Errorf("%s host IP %s collides with %s", rendezvous.Registry.CIDRField, hostIP, rendezvous.Registry.IPField)
 	}
 	rawNames, err := kv.ReadField(ctx, issuedtokens.VaultField{Mount: rendezvous.Registry.Mount, Path: rendezvous.Registry.Path, Field: rendezvous.Registry.ServerNamesField})
 	if err != nil {
 		return err
 	}
-	var serverNames []string
-	if err := json.Unmarshal([]byte(rawNames), &serverNames); err != nil {
-		return fmt.Errorf("decode %s: %w", rendezvous.Registry.ServerNamesField, err)
+	serverNames, err := parseRendezvousServerNames(rawNames, rendezvous.Registry.ServerNamesField)
+	if err != nil {
+		return err
 	}
 	caPEM, err := kv.ReadCertificate(ctx, rendezvous.PKIRootCAPath)
 	if err != nil {
 		return err
 	}
 	extraVars["workstation_host_telemetry_log_rendezvous_cidr"] = cidr
+	extraVars["workstation_host_telemetry_log_rendezvous_host_ip"] = hostIP
 	extraVars["workstation_host_telemetry_log_rendezvous_ip"] = rendezvousIP
 	extraVars["workstation_host_telemetry_log_rendezvous_server_names"] = serverNames
 	extraVars["workstation_host_telemetry_pki_root_ca_pem"] = caPEM
 	return nil
+}
+
+func firstUsableHostIP(cidr string) (string, error) {
+	prefix, err := netip.ParsePrefix(cidr)
+	if err != nil {
+		return "", fmt.Errorf("parse log rendezvous CIDR %q: %w", cidr, err)
+	}
+	if !prefix.Addr().Is4() || prefix.Bits() > 30 {
+		return "", fmt.Errorf("log rendezvous CIDR %q must be IPv4 with prefix /30 or shorter", cidr)
+	}
+	return prefix.Masked().Addr().Next().String(), nil
+}
+
+func parseRendezvousServerNames(raw, field string) ([]string, error) {
+	var names []string
+	if err := json.Unmarshal([]byte(raw), &names); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", field, err)
+	}
+	if len(names) == 0 || strings.TrimSpace(names[0]) == "" {
+		return nil, fmt.Errorf("%s must contain at least one non-empty server name", field)
+	}
+	return names, nil
 }
 
 func (a *app) buildVaultAuditPlaybook() hostPlaybook {

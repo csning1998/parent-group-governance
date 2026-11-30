@@ -129,3 +129,64 @@ func TestHostTelemetryIsAMenuOptionAndAHostCommand(t *testing.T) {
 		t.Errorf("host command = %v, %v, want apply-host-telemetry", cmd, err)
 	}
 }
+
+func newHostLogRendezvousApp(t *testing.T, serverNamesRaw string) *app {
+	t.Helper()
+	a, fakeVault := newHostTelemetryApp(t)
+	a.topology.HostLogRendezvous = topology.HostLogRendezvous{
+		NetworkName:   "host-log-rendezvous",
+		PKIRootCAPath: "pki-root/cert/ca",
+		Registry: topology.HostLogRendezvousRegistry{
+			Mount:            "registry",
+			Path:             "platform/network/allocation",
+			CIDRField:        "host_log_rendezvous_cidr",
+			IPField:          "host_log_rendezvous_ip",
+			ServerNamesField: "host_log_rendezvous_server_names",
+		},
+	}
+	fakeVault.secrets["registry/platform/network/allocation"] = map[string]any{
+		"host_telemetry_scrape_cidr":       "192.0.2.0/24",
+		"host_telemetry_scrape_ip":         "192.0.2.1",
+		"host_log_rendezvous_cidr":         "10.0.250.128/25",
+		"host_log_rendezvous_ip":           "10.0.250.138",
+		"host_log_rendezvous_server_names": serverNamesRaw,
+	}
+	fakeVault.certs = map[string]string{"pki-root/cert/ca": "-----BEGIN CERTIFICATE-----\nFAKE\n-----END CERTIFICATE-----"}
+	err := vault.GenerateTLS(a.newVaultPaths().TLSDir(), vault.Listeners{Loopback: net.ParseIP("127.0.0.1"), Publish: net.ParseIP("192.0.2.10")})
+	if err != nil {
+		t.Fatalf("GenerateTLS: %v", err)
+	}
+	return a
+}
+
+func TestBuildHostTelemetryPlaybookLogRendezvousHostIPAndValidation(t *testing.T) {
+	t.Run("computes first usable host IP from CIDR with prefix longer than /24", func(t *testing.T) {
+		a := newHostLogRendezvousApp(t, `["loki.example.internal"]`)
+		pb, err := a.buildHostTelemetryPlaybook(context.Background())
+		if err != nil {
+			t.Fatalf("buildHostTelemetryPlaybook: %v", err)
+		}
+		got, _ := pb.extraVars["workstation_host_telemetry_log_rendezvous_host_ip"].(string)
+		if got != "10.0.250.129" {
+			t.Errorf("log_rendezvous_host_ip = %q, want 10.0.250.129", got)
+		}
+	})
+
+	invalidCases := []struct {
+		name           string
+		serverNamesRaw string
+	}{
+		{name: "null JSON", serverNamesRaw: `null`},
+		{name: "empty JSON array", serverNamesRaw: `[]`},
+		{name: "empty string entry", serverNamesRaw: `[""]`},
+		{name: "whitespace string entry", serverNamesRaw: `["   "]`},
+	}
+	for _, tc := range invalidCases {
+		t.Run("rejects "+tc.name, func(t *testing.T) {
+			a := newHostLogRendezvousApp(t, tc.serverNamesRaw)
+			if _, err := a.buildHostTelemetryPlaybook(context.Background()); err == nil {
+				t.Errorf("buildHostTelemetryPlaybook(%s) error = nil, want validation failure", tc.name)
+			}
+		})
+	}
+}

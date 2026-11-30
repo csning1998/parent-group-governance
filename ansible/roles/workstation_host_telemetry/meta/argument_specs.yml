@@ -41,6 +41,10 @@ argument_specs:
         type: str
         required: false
         description: Segment 250 IPv4 CIDR read from the Vault registry by the CLI.
+      workstation_host_telemetry_log_rendezvous_host_ip:
+        type: str
+        required: false
+        description: Host bridge gateway IPv4 address derived from the segment 250 CIDR by the CLI.
       workstation_host_telemetry_log_rendezvous_ip:
         type: str
         required: false

@@ -114,15 +114,9 @@
 # Configures the segment 250 routed libvirt bridge and renders Grafana Alloy config (ADR-143, ADR-144).
 # No firewalld ingress rules are opened on segment 250 per ADR-143.
 - name: "Section D. Configure host log rendezvous network and Alloy shipper"
-  when: workstation_host_telemetry_log_rendezvous_cidr | length > 0
-  vars:
-    _workstation_host_telemetry_log_rendezvous_host_ip: >-
-      {{
-        (
-          workstation_host_telemetry_log_rendezvous_cidr.split('/')[0].split('.')[:3]
-          + [workstation_host_telemetry_vault_bastion.publish_ip.split('.')[3]]
-        ) | join('.')
-      }}
+  when:
+    - workstation_host_telemetry_log_rendezvous_cidr | length > 0
+    - workstation_host_telemetry_log_rendezvous_host_ip | length > 0
   block:
     - name: "D1. Define the host log rendezvous network"
       community.libvirt.virt_net:

@@ -89,6 +89,32 @@ func TestVaultServerLogFileAndAlloyComposeContract(t *testing.T) {
 			t.Errorf("alloy-config.alloy.j2 missing %q", want)
 		}
 	}
+	assertLogRendezvousNetworkUsesInjectedHostIP(t, ansibleDir)
+}
+
+func assertLogRendezvousNetworkUsesInjectedHostIP(t *testing.T, ansibleDir string) {
+	t.Helper()
+	netXMLPath := filepath.Join(ansibleDir, "roles", "workstation_host_telemetry", "templates", "host-log-rendezvous-network.xml.j2")
+	netXMLBytes, err := os.ReadFile(netXMLPath)
+	if err != nil {
+		t.Fatalf("read host-log-rendezvous-network.xml.j2: %v", err)
+	}
+	netXML := string(netXMLBytes)
+	if !strings.Contains(netXML, "workstation_host_telemetry_log_rendezvous_host_ip") {
+		t.Errorf("host-log-rendezvous-network.xml.j2 must use injected workstation_host_telemetry_log_rendezvous_host_ip")
+	}
+	if strings.Contains(netXML, "_workstation_host_telemetry_log_rendezvous_host_ip") {
+		t.Errorf("host-log-rendezvous-network.xml.j2 must not reference removed _workstation_host_telemetry_log_rendezvous_host_ip")
+	}
+
+	tasksPath := filepath.Join(ansibleDir, "roles", "workstation_host_telemetry", "tasks", "main.yaml")
+	tasksBytes, err := os.ReadFile(tasksPath)
+	if err != nil {
+		t.Fatalf("read workstation_host_telemetry tasks/main.yaml: %v", err)
+	}
+	if strings.Contains(string(tasksBytes), "_workstation_host_telemetry_log_rendezvous_host_ip") {
+		t.Errorf("workstation_host_telemetry/tasks/main.yaml must not splice octets into _workstation_host_telemetry_log_rendezvous_host_ip")
+	}
 }
 
 func assertAlloyShipperCompose(t *testing.T, compose composeShipperDoc) {

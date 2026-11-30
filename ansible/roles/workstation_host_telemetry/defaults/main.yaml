@@ -6,6 +6,7 @@
 workstation_host_telemetry_operator_user: ""
 workstation_host_telemetry_repository: ""
 workstation_host_telemetry_log_rendezvous_cidr: ""
+workstation_host_telemetry_log_rendezvous_host_ip: ""
 workstation_host_telemetry_log_rendezvous_ip: ""
 workstation_host_telemetry_log_rendezvous_server_names: []
 workstation_host_telemetry_pki_root_ca_pem: ""
