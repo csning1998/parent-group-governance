@@ -1,0 +1,19 @@
+---
+- name: "G1. Read the passwd entry of the operator"
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ workstation_libvirt_operator_user }}"
+
+- name: "G2. Deploy auditd rules for Bastion Vault break-glass config and key"
+  ansible.builtin.template:
+    src: workstation-vault-break-glass.rules.j2
+    dest: /etc/audit/rules.d/workstation-vault-break-glass.rules
+    owner: root
+    group: root
+    mode: "0640"
+
+# Unconditional reload reconciles kernel audit rules even when runtime rules were cleared out-of-band.
+- name: "G3. Reload auditd rules to apply break-glass watches"
+  ansible.builtin.command:
+    cmd: augenrules --load
+  changed_when: false

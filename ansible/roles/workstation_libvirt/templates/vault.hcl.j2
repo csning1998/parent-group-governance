@@ -10,9 +10,6 @@ log_file             = "/opt/vault/logs/vault.log"
 log_rotate_duration  = "24h"
 log_rotate_max_files = 14
 
-# Unauthenticated generate-root permits break-glass recovery with unseal key quorum after root token revocation.
-enable_unauthenticated_access = ["generate-root"]
-
 storage "raft" {
   node_id = "node1"
   path    = "/opt/vault/data"
