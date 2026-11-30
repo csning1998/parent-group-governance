@@ -139,6 +139,11 @@ func (a *app) newVaultCmd() *cobra.Command {
 		Short:   "[Vault] Generate a break-glass root token from the stored unseal keys",
 		RunE:    func(cmd *cobra.Command, args []string) error { return a.generateRootToken(cmd.Context()) },
 	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "break-glass-unauth",
+		Short: "[Vault] Temporarily enable unauthenticated generate-root with SIGHUP and journal audit logging",
+		RunE:  func(cmd *cobra.Command, args []string) error { return a.breakGlassUnauthGenerateRoot(cmd.Context()) },
+	})
 
 	cmd.AddCommand(a.newRotateCredentialsCmd("Rotate credentials in Bastion Vault"))
 	for _, cred := range a.credentials {

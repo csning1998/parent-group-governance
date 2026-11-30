@@ -241,6 +241,7 @@ func (a *app) buildVaultMenuOptions() []menuOption {
 		{"[Vault] Unseal Bastion Vault", func(ctx context.Context) error { return a.unsealVault(ctx) }},
 		{"[Vault] Revoke Root Token After Bootstrap", func(ctx context.Context) error { return a.revokeRootToken(ctx) }},
 		{"[Vault] Generate Root Token for Break-Glass", func(ctx context.Context) error { return a.generateRootToken(ctx) }},
+		{"[Vault] Emergency Unauthenticated Break-Glass Generate-Root", func(ctx context.Context) error { return a.breakGlassUnauthGenerateRoot(ctx) }},
 		{"Back", nil},
 	}
 }
