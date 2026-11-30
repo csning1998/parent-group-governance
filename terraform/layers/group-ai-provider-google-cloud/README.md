@@ -9,7 +9,7 @@ This document defines the architecture, bootstrap procedure, credential lifecycl
 The `group-ai-provider-google-cloud` layer manages the root Google Cloud Workload Identity Federation (WIF) Pool, OIDC Provider, and core API enablement at the organization project level.
 
 - The layer enables required foundational GCP APIs: `iam.googleapis.com`, `iamcredentials.googleapis.com`, `sts.googleapis.com`, `aiplatform.googleapis.com`, and `generativelanguage.googleapis.com`.
-- The layer registers the root Workload Identity Pool `gitlab-pool` and OIDC Provider `gitlab-provider` pointing to `https://gitlab.com`.
+- The layer registers the root Workload Identity Pool `gitlab-saas` and OIDC Provider `gitlab-saas` pointing to `https://gitlab.com`.
 - The layer publishes root project metadata, pool identifiers, and provider contracts via Terraform Remote State Outputs for the governance layer of this repository.
 - The layer publishes `project_id`, `project_number`, `pool_id`, and `provider_id` at `registry/platform/ai-provider/google-cloud` of the Bastion Vault for the governance layers of other repositories. The governance layers of other repositories do not read the state of this project.
 - The layer does not provision downstream service accounts or IAM role bindings. Downstream isolation remains the sole responsibility of consuming project layers invoking `provisioner-workload-identity-federation`.
@@ -45,8 +45,8 @@ The following table defines the correspondence between shell environment variabl
 | Environment Variable                     | Terraform Variable                   | Default / Example Value | Description                        |
 | :--------------------------------------- | :----------------------------------- | :---------------------- | :--------------------------------- |
 | `GCP_PROJECT_ID`                         | `gcp_project_id`                     | `<gcp-project-id>`      | Target Google Cloud Project ID     |
-| `GCP_WORKLOAD_IDENTITY_POOL_ID`          | `workload_identity_pool_id`          | `gitlab-pool`           | Workload Identity Pool ID          |
-| `GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID` | `workload_identity_pool_provider_id` | `gitlab-provider`       | Workload Identity Pool Provider ID |
+| `GCP_WORKLOAD_IDENTITY_POOL_ID`          | `workload_identity_pool_id`          | `gitlab-saas`           | Workload Identity Pool ID          |
+| `GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID` | `workload_identity_pool_provider_id` | `gitlab-saas`           | Workload Identity Pool Provider ID |
 
 ## Section 3. Initial Bootstrap Operations
 
@@ -56,8 +56,8 @@ The operator exports the target project and federation pool identifiers. The ope
 
 ```bash
 export GCP_PROJECT_ID="<gcp-project-id>"
-export GCP_WORKLOAD_IDENTITY_POOL_ID="gitlab-pool"
-export GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID="gitlab-provider"
+export GCP_WORKLOAD_IDENTITY_POOL_ID="gitlab-saas"
+export GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID="gitlab-saas"
 
 gcloud auth login
 gcloud auth application-default login
@@ -98,9 +98,9 @@ The output contains the following structures:
 - `project.id`: The Google Cloud project ID configured in `terraform.tfvars`.
 - `project.number`: The numeric project number resolved by the project data source.
 - `project.name`: The display name of the project.
-- `pool.id`: The Workload Identity Pool ID `gitlab-pool`.
+- `pool.id`: The Workload Identity Pool ID `gitlab-saas`.
 - `pool.name`: The full resource path of the pool.
-- `provider.id`: The Workload Identity Pool Provider ID `gitlab-provider`.
+- `provider.id`: The Workload Identity Pool Provider ID `gitlab-saas`.
 - `provider.name`: The full resource path of the provider.
 
 ### Item B. External Console and CLI Validation

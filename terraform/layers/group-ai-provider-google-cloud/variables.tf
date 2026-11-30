@@ -7,13 +7,13 @@ variable "gcp_project_id" {
 variable "workload_identity_pool_id" {
   description = "Identifier of the Google Workload Identity Pool for GitLab SaaS."
   type        = string
-  default     = "gitlab-pool"
+  default     = "gitlab-saas"
 }
 
 variable "workload_identity_pool_provider_id" {
   description = "Identifier of the Google Workload Identity Pool Provider for GitLab SaaS."
   type        = string
-  default     = "gitlab-provider"
+  default     = "gitlab-saas"
 }
 
 variable "gitlab_url" {

@@ -232,8 +232,8 @@ run "google_trust_is_derived_from_the_project" {
     google_federation = {
       project_id     = "test-gcp-project"
       project_number = "123456789012"
-      pool_id        = "gitlab-pool"
-      provider_id    = "gitlab-provider"
+      pool_id        = "gitlab-saas"
+      provider_id    = "gitlab-saas"
     }
   }
 
@@ -248,7 +248,7 @@ run "google_trust_is_derived_from_the_project" {
   }
 
   assert {
-    condition     = google_service_account_iam_member.this[0].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/gitlab-pool/attribute.project_path/example-group/example-app"
+    condition     = google_service_account_iam_member.this[0].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/gitlab-saas/attribute.project_path/example-group/example-app"
     error_message = "the IAM member must target the project path under the workload identity pool"
   }
 }
@@ -260,8 +260,8 @@ run "google_grants_project_iam_roles" {
     google_federation = {
       project_id     = "test-gcp-project"
       project_number = "123456789012"
-      pool_id        = "gitlab-pool"
-      provider_id    = "gitlab-provider"
+      pool_id        = "gitlab-saas"
+      provider_id    = "gitlab-saas"
     }
   }
 
@@ -293,13 +293,13 @@ run "google_two_projects_share_no_state" {
     google_federation = {
       project_id     = "test-gcp-project"
       project_number = "123456789012"
-      pool_id        = "gitlab-pool"
-      provider_id    = "gitlab-provider"
+      pool_id        = "gitlab-saas"
+      provider_id    = "gitlab-saas"
     }
   }
 
   assert {
-    condition     = google_service_account.this[0].account_id == "sa-p-other-app" && google_service_account_iam_member.this[0].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/gitlab-pool/attribute.project_path/example-group/other-app"
+    condition     = google_service_account.this[0].account_id == "sa-p-other-app" && google_service_account_iam_member.this[0].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/gitlab-saas/attribute.project_path/example-group/other-app"
     error_message = "every Google value must come from the caller, none from an earlier call"
   }
 }
@@ -311,8 +311,8 @@ run "google_identifiers_are_published" {
     google_federation = {
       project_id     = "test-gcp-project"
       project_number = "123456789012"
-      pool_id        = "gitlab-pool"
-      provider_id    = "gitlab-provider"
+      pool_id        = "gitlab-saas"
+      provider_id    = "gitlab-saas"
     }
   }
 
@@ -322,13 +322,13 @@ run "google_identifiers_are_published" {
   }
 
   assert {
-    condition     = gitlab_project_variable.ci_variable["google/GCP_WORKLOAD_IDENTITY_PROVIDER"].value == "projects/123456789012/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab-provider" && gitlab_project_variable.ci_variable["google/GCP_WORKLOAD_IDENTITY_PROVIDER"].masked == false
+    condition     = gitlab_project_variable.ci_variable["google/GCP_WORKLOAD_IDENTITY_PROVIDER"].value == "projects/123456789012/locations/global/workloadIdentityPools/gitlab-saas/providers/gitlab-saas" && gitlab_project_variable.ci_variable["google/GCP_WORKLOAD_IDENTITY_PROVIDER"].masked == false
     error_message = "the workload identity provider identifier must match the expected resource path and not be masked"
   }
 
 
   assert {
-    condition     = output.federation_bindings["google"].project_id == "test-gcp-project" && output.federation_bindings["google"].pool_id == "gitlab-pool"
+    condition     = output.federation_bindings["google"].project_id == "test-gcp-project" && output.federation_bindings["google"].pool_id == "gitlab-saas"
     error_message = "the google binding must contain the federation identifiers"
   }
 }
@@ -340,8 +340,8 @@ run "rejects_invalid_google_project_number" {
     google_federation = {
       project_id     = "test-gcp-project"
       project_number = "not-a-number"
-      pool_id        = "gitlab-pool"
-      provider_id    = "gitlab-provider"
+      pool_id        = "gitlab-saas"
+      provider_id    = "gitlab-saas"
     }
   }
 
@@ -356,7 +356,7 @@ run "rejects_invalid_google_pool_id" {
       project_id     = "test-gcp-project"
       project_number = "123456789012"
       pool_id        = "INVALID_POOL!"
-      provider_id    = "gitlab-provider"
+      provider_id    = "gitlab-saas"
     }
   }
 

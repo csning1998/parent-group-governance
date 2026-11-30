@@ -285,9 +285,9 @@ flowchart TD
 4. Refresh the short lived Anthropic OAuth access token (valid for minutes) before applying `group-ai-provider-anthropic` or `administration-gitlab-project`:
 
     ```bash
-    ant auth login --profile issuer-gitlab-saas --scope "org:admin"
+    ant auth login --profile gitlab-saas --scope "org:admin"
     eval "$(vault-proxy-env administrator)"
-    ant auth print-credentials --profile issuer-gitlab-saas --access-token | tr -d '\n' | \
+    ant auth print-credentials --profile gitlab-saas --access-token | tr -d '\n' | \
         vault kv patch -mount=secret -method=rw parent-group-governance/ai-provider-console/anthropic \
             anthropic_oauth_access_token=-
     ```
@@ -430,7 +430,7 @@ Every Terraform layer stores remote state in the GitLab HTTP backend without har
 | -------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
 | `foundation-vault-bastion`       | Root and constrained intermediate PKI, `operator-cert` roles, ACLs, registry, audit | `root` (bootstrap), `administrator` (day 2)      | None                                                                                                           |
 | `group-foundation`               | Top level GitLab group at `var.gitlab_top_level_group_path`                         | `administrator`                                  | None                                                                                                           |
-| `group-ai-provider-anthropic`    | Organization level Anthropic WIF OIDC issuer (`issuer-gitlab-saas`)                 | `administrator`                                  | None                                                                                                           |
+| `group-ai-provider-anthropic`    | Organization level Anthropic WIF OIDC issuer (`gitlab-saas`)                        | `administrator`                                  | None                                                                                                           |
 | `group-ai-provider-google-cloud` | Google Cloud WIF workload identity pool and provider                                | `administrator`                                  | None                                                                                                           |
 | `group-ai-provider-azure`        | Azure OpenAI Cognitive Services account, CMK, and Key Vault                         | `administrator`                                  | None                                                                                                           |
 | `administration-gitlab-project`  | GitLab project hosting this repository and all repository Terraform states          | `credential-distributor-parent-group-governance` | `group-foundation`, `group-ai-provider-anthropic`, `group-ai-provider-google-cloud`, `group-ai-provider-azure` |
