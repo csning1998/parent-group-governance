@@ -166,7 +166,6 @@ func TestRunBreakGlassUnauthFailsClosedOnAuditLogFailure(t *testing.T) {
 
 func TestRunBreakGlassUnauthSkipsReloadAndLogsFailureWhenRestoreFails(t *testing.T) {
 	cfgPath := writeSampleVaultHCL(t)
-	t.Cleanup(func() { _ = os.Chmod(cfgPath, 0o644) })
 
 	reloads := 0
 	var audits []string
@@ -182,7 +181,11 @@ func TestRunBreakGlassUnauthSkipsReloadAndLogsFailureWhenRestoreFails(t *testing
 			return nil
 		},
 		Generate: func(_ context.Context) error {
-			return os.Chmod(cfgPath, 0o444)
+			// Replace the file with a directory so os.WriteFile fails even as root in CI containers.
+			if err := os.Remove(cfgPath); err != nil {
+				return err
+			}
+			return os.Mkdir(cfgPath, 0o755)
 		},
 	})
 	if err == nil {
