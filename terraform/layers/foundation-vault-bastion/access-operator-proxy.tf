@@ -44,7 +44,7 @@ locals {
     if role.access_tier != "credential-rotator" && role.access_tier != "break-glass-root"
   }
 
-  # Static mount names keep operator_administrator upstream of vault_mount.pki_constrained so Day-2 applies grant access before creating a new mount.
+  # Static mount names keep operator_administrator upstream of vault_mount.pki_constrained because Day-2 applies require access before creating a new mount.
   administrator_mount_paths = concat(
     ["pki-root", "transit-unseal", "registry"],
     keys(local.constrained_intermediates),
