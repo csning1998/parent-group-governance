@@ -82,51 +82,60 @@ func TestRunBreakGlassUnauthRestoresOnErrorAndCancellation(t *testing.T) {
 		{name: "cancelled context", cancelCtx: true, genErr: context.Canceled},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfgPath := filepath.Join(t.TempDir(), "vault.hcl")
-			if err := os.WriteFile(cfgPath, []byte(sampleVaultHCL), 0o644); err != nil {
-				t.Fatal(err)
-			}
-
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-
-			reloads := 0
-			audits := 0
-			err := RunBreakGlassUnauth(ctx, BreakGlassUnauthOptions{
-				ConfigPath: cfgPath,
-				Container:  "test-vault",
-				AuditLog: func(logCtx context.Context, _ string) error {
-					if logCtx.Err() != nil {
-						return logCtx.Err()
-					}
-					audits++
-					return nil
-				},
-				Reload: func(reloadCtx context.Context, _ string) error {
-					if reloadCtx.Err() != nil {
-						return reloadCtx.Err()
-					}
-					reloads++
-					return nil
-				},
-				Generate: func(_ context.Context) error {
-					if tc.cancelCtx {
-						cancel()
-					}
-					return tc.genErr
-				},
-			})
-			if !errors.Is(err, tc.genErr) {
-				t.Fatalf("RunBreakGlassUnauth error = %v, want %v", err, tc.genErr)
-			}
-			restored, readErr := os.ReadFile(cfgPath)
-			if readErr != nil || string(restored) != sampleVaultHCL {
-				t.Errorf("restored vault.hcl = %q (%v), want %q", string(restored), readErr, sampleVaultHCL)
-			}
-			if reloads != 2 || audits != 2 {
-				t.Errorf("reloads=%d audits=%d, want 2 and 2", reloads, audits)
-			}
+			assertBreakGlassUnauthRestores(t, tc.cancelCtx, tc.genErr)
 		})
+	}
+}
+
+func assertBreakGlassUnauthRestores(t *testing.T, cancelCtx bool, genErr error) {
+	t.Helper()
+	cfgPath := writeSampleVaultHCL(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	reloads := 0
+	audits := 0
+	err := RunBreakGlassUnauth(ctx, BreakGlassUnauthOptions{
+		ConfigPath: cfgPath,
+		Container:  "test-vault",
+		AuditLog:   countNonCanceledCall(&audits),
+		Reload:     countNonCanceledCall(&reloads),
+		Generate: func(_ context.Context) error {
+			if cancelCtx {
+				cancel()
+			}
+			return genErr
+		},
+	})
+	if !errors.Is(err, genErr) {
+		t.Fatalf("RunBreakGlassUnauth error = %v, want %v", err, genErr)
+	}
+	restored, readErr := os.ReadFile(cfgPath)
+	if readErr != nil || string(restored) != sampleVaultHCL {
+		t.Errorf("restored vault.hcl = %q (%v), want %q", string(restored), readErr, sampleVaultHCL)
+	}
+	if reloads != 2 || audits != 2 {
+		t.Errorf("reloads=%d audits=%d, want 2 and 2", reloads, audits)
+	}
+}
+
+func writeSampleVaultHCL(t *testing.T) string {
+	t.Helper()
+	cfgPath := filepath.Join(t.TempDir(), "vault.hcl")
+	if err := os.WriteFile(cfgPath, []byte(sampleVaultHCL), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return cfgPath
+}
+
+func countNonCanceledCall(counter *int) func(context.Context, string) error {
+	return func(ctx context.Context, _ string) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		*counter++
+		return nil
 	}
 }
 
