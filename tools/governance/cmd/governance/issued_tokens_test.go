@@ -40,13 +40,21 @@ const (
 type issuedVault struct {
 	mu      sync.Mutex
 	secrets map[string]map[string]any
+	certs   map[string]string
 	writes  []string
 }
 
 func (v *issuedVault) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	mount, path, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/v1/"), "/data/")
+	logicalPath := strings.TrimPrefix(r.URL.Path, "/v1/")
+	if r.Method == http.MethodGet {
+		if cert, ok := v.certs[logicalPath]; ok {
+			writeJSON(w, map[string]any{"data": map[string]any{"certificate": cert}})
+			return
+		}
+	}
+	mount, path, _ := strings.Cut(logicalPath, "/data/")
 	key := mount + "/" + path
 	if r.Method == http.MethodGet {
 		data, found := v.secrets[key]
