@@ -1,0 +1,3 @@
+# Managed by Ansible role workstation_libvirt.
+# Monitors Bastion Vault config writes (ADR-145).
+-a always,exit -F arch=b64 -F path={{ workstation_libvirt_vault.config_path }} -F perm=wa -F key=vault-break-glass-config

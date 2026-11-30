@@ -1,0 +1,14 @@
+---
+- name: "F1. Deploy auditd rule for break-glass-root private key reads"
+  ansible.builtin.template:
+    src: workstation-vault-proxy-break-glass.rules.j2
+    dest: /etc/audit/rules.d/workstation-vault-proxy-break-glass.rules
+    owner: root
+    group: root
+    mode: "0640"
+
+# Unconditional reload reconciles kernel audit rules even when runtime rules were cleared out-of-band.
+- name: "F2. Reload auditd rules to apply break-glass-root key watch"
+  ansible.builtin.command:
+    cmd: augenrules --load
+  changed_when: false

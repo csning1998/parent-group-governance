@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	vaultapi "github.com/hashicorp/vault/api"
@@ -22,6 +24,7 @@ import (
 const (
 	accessAdministrator     = topology.AccessRoleAdministrator
 	accessCredentialRotator = topology.AccessRoleCredentialRotator
+	accessBreakGlassRoot    = topology.AccessRoleBreakGlassRoot
 )
 
 const msgCancelled = "Cancelled."
@@ -83,16 +86,48 @@ func (a *app) issueVaultTLS() error {
 	return nil
 }
 
+func (a *app) newBreakGlassRootOperator() (*vault.Operator, error) {
+	cfg, err := a.buildProxyConfig(accessBreakGlassRoot)
+	if err != nil {
+		return nil, err
+	}
+	return vault.NewOperator(a.newVaultPaths(), cfg, a.out)
+}
+
 func (a *app) generateRootToken(ctx context.Context) error {
 	if !a.out.PromptConfirm(a.in, "Generate a break-glass root token from the stored unseal keys? Type 'Y' or 'y' to confirm: ") {
 		a.out.Print(ui.Info, msgCancelled)
 		return nil
 	}
-	op, err := a.newVaultOperator()
+	op, err := a.newBreakGlassRootOperator()
 	if err != nil {
 		return err
 	}
 	if err := op.GenerateRoot(ctx); err != nil {
+		return err
+	}
+	a.out.Print(ui.Warn, "Run ./governance vault revoke-root after the break-glass work.")
+	return nil
+}
+
+func (a *app) breakGlassUnauthGenerateRoot(ctx context.Context) error {
+	if !a.out.PromptConfirm(a.in, "Temporarily enable unauthenticated generate-root and SIGHUP Vault? Type 'Y' or 'y' to confirm: ") {
+		a.out.Print(ui.Info, msgCancelled)
+		return nil
+	}
+	sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+
+	op, err := a.newVaultOperator()
+	if err != nil {
+		return err
+	}
+	err = vault.RunBreakGlassUnauth(sigCtx, vault.BreakGlassUnauthOptions{
+		ConfigPath:  a.newVaultPaths().ConfigFile(),
+		ReloadDelay: 500 * time.Millisecond,
+		Generate:    op.GenerateRoot,
+	})
+	if err != nil {
 		return err
 	}
 	a.out.Print(ui.Warn, "Run ./governance vault revoke-root after the break-glass work.")

@@ -37,3 +37,6 @@ func (p Paths) UnsealKeyFile() string { return filepath.Join(p.KeysDir(), "unsea
 
 // RootTokenFile returns the token helper file path ~/.vault-token.
 func (p Paths) RootTokenFile() string { return filepath.Join(p.Home, ".vault-token") }
+
+// ConfigFile returns the rendered Bastion Vault configuration path vault/vault.hcl.
+func (p Paths) ConfigFile() string { return filepath.Join(p.ProjectRoot, "vault", "vault.hcl") }

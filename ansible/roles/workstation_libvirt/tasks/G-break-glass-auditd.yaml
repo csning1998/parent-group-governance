@@ -1,0 +1,14 @@
+---
+- name: "G1. Deploy auditd rule for Bastion Vault config writes"
+  ansible.builtin.template:
+    src: workstation-vault-break-glass.rules.j2
+    dest: /etc/audit/rules.d/workstation-vault-break-glass.rules
+    owner: root
+    group: root
+    mode: "0640"
+
+# Unconditional reload reconciles kernel audit rules even when runtime rules were cleared out-of-band.
+- name: "G2. Reload auditd rules to apply Bastion Vault config watch"
+  ansible.builtin.command:
+    cmd: augenrules --load
+  changed_when: false

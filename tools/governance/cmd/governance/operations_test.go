@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -105,21 +106,45 @@ func TestNewRotationClientResolvesTheCredentialRotatorIdentity(t *testing.T) {
 }
 
 func TestGenerateRootTokenStopsAtTheFirstMissingPrerequisite(t *testing.T) {
+	breakGlassOnly := map[string]topology.ProxyIdentity{"break-glass-root": {ListenPort: 8223}}
 	tests := []struct {
 		name        string
 		answer      string
 		withLocalCA bool
+		identities  map[string]topology.ProxyIdentity
 		want        string
 	}{
-		{name: "cancelled", answer: "n"},
-		{name: "no local CA", answer: "y", want: "vault: build client"},
-		{name: "no unseal keys", answer: "y", withLocalCA: true, want: "vault: unseal keys not found"},
+		{name: "cancelled", answer: "n", identities: breakGlassOnly},
+		{name: "no break-glass-root identity", answer: "y", identities: administratorOnly(), want: "access_tier break-glass-root"},
+		{name: "no break-glass-root client cert", answer: "y", identities: breakGlassOnly, want: "break-glass-root/client.pem"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := newOperationsApp(t, tt.answer, tt.withLocalCA, administratorOnly())
+			a := newOperationsApp(t, tt.answer, tt.withLocalCA, tt.identities)
 			assertOperationError(t, a.generateRootToken(context.Background()), tt.want)
 		})
+	}
+}
+
+func TestBreakGlassUnauthCommandAndMenuRegistered(t *testing.T) {
+	a := &app{out: ui.New(io.Discard, io.Discard)}
+	cmd, _, err := a.newVaultCmd().Find([]string{"break-glass-unauth"})
+	if err != nil || cmd == nil || cmd.Name() != "break-glass-unauth" {
+		t.Errorf("vault subcommand = %v, %v, want break-glass-unauth", cmd, err)
+	}
+	labels := menuLabels(a.buildVaultMenuOptions())
+	if !slices.ContainsFunc(labels, func(label string) bool { return strings.Contains(label, "Unauthenticated Break-Glass") }) {
+		t.Errorf("vault menu labels = %q, want Unauthenticated Break-Glass option", labels)
+	}
+}
+
+func TestBreakGlassUnauthTrapsSIGHUP(t *testing.T) {
+	raw, err := os.ReadFile("operations.go")
+	if err != nil {
+		t.Fatalf("read operations.go: %v", err)
+	}
+	if !strings.Contains(string(raw), "syscall.SIGHUP") {
+		t.Error("operations.go breakGlassUnauthGenerateRoot does not trap syscall.SIGHUP")
 	}
 }
 

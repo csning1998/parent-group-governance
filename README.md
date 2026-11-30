@@ -409,7 +409,8 @@ Invoking `./governance` without arguments opens an interactive menu; invoking a 
 | `vault enable-kv`                                            | Mounts the KV version 2 engine at `secret`                                       |
 | `vault unseal`                                               | Unseals Bastion Vault with `vault/keys/unseal.key`                               |
 | `vault revoke-root`                                          | Revokes the root token once the `administrator` Proxy login is verified          |
-| `vault generate-root`                                        | Generates a break glass root token into `~/.vault-token` from `unseal.key`       |
+| `vault generate-root`                                        | Generates a root token via the `break-glass-root` Proxy from `unseal.key`        |
+| `vault break-glass-unauth`                                   | Transiently enables unauthenticated `generate-root` via SIGHUP, logs to journal  |
 | `credentials rotate <key>`                                   | Rotates a declared service admin password via CAS staging in Bastion Vault       |
 | `credentials reconcile <key>`                                | Applies the Vault stored password to a drifted live service                      |
 | `credentials issue sonarqube-analysis-token`                 | Issues global SonarQube token to Vault and `SONAR_TOKEN`, revoking older tokens  |
@@ -419,7 +420,7 @@ Invoking `./governance` without arguments opens an interactive menu; invoking a 
 
 Every subcommand bootstraps `.env` atomically (mode `0600`) with six keys: `PROJECT_ROOT`, `HOST_UID`, `HOST_GID`, `UNAME`, `UHOME`, and a randomly generated `SONARQUBE_DB_PASSWORD`. If `.env` lacks `SONARQUBE_DB_PASSWORD` while `sonarqube/postgres-data` is non empty or unreadable, bootstrap aborts to prevent overwriting the database credential. An empty `sonarqube/postgres-data` directory permits generating a new password.
 
-The root token in `~/.vault-token` serves bootstrap and break glass recovery alone. `vault.hcl` enables `enable_unauthenticated_access = ["generate-root"]` because Vault 2 authenticates `generate-root` endpoints by default, allowing unseal key quorum recovery when operator identities are unavailable. Break glass sessions MUST conclude with `./governance vault revoke-root`. The full CAS rotation state machine and state audit design reside in `tools/governance/README.md`.
+The root token in `~/.vault-token` serves bootstrap and break glass recovery alone. `./governance vault generate-root` authenticates through the named `break-glass-root` Vault Proxy (`operator-cert` without a parent token) using the `unseal.key` quorum, while `vault.hcl` omits persistent `enable_unauthenticated_access`. When the named identity is unavailable, `./governance vault break-glass-unauth` transiently enables unauthenticated `generate-root` via SIGHUP, logs opening and closing to the host journal at `auth.alert`, and unconditionally restores `vault.hcl`; `workstation_libvirt` monitors `vault.hcl` writes and `workstation_vault_proxy` monitors `break-glass-root` key reads with `auditd`. Break glass sessions MUST conclude with `./governance vault revoke-root`. The full CAS rotation state machine and state audit design reside in `tools/governance/README.md`.
 
 ### Item B. Terraform Layers, Vault Proxies, and CLI Issued Credentials
 

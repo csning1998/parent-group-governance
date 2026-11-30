@@ -59,3 +59,6 @@
 
 - name: "Section F. Warn when configuration changes affect running out-of-band services"
   ansible.builtin.include_tasks: F-out-of-band-warnings.yaml
+
+- name: "Section G. Monitor Bastion Vault break-glass config with auditd"
+  ansible.builtin.include_tasks: G-break-glass-auditd.yaml

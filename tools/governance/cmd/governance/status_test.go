@@ -327,3 +327,30 @@ func assertProbeState(t *testing.T, fn func(context.Context, converge.ObserveMod
 		t.Fatalf("probe state = (%q, %v), want %q", got, err, want)
 	}
 }
+
+func TestInspectHostLibvirtDriftsOnPersistentUnauthenticatedAccess(t *testing.T) {
+	orig0, orig1 := renderedLibvirtFiles[0], renderedLibvirtFiles[1]
+	renderedLibvirtFiles[0], renderedLibvirtFiles[1] = orig1, orig0
+	t.Cleanup(func() {
+		renderedLibvirtFiles[0], renderedLibvirtFiles[1] = orig0, orig1
+	})
+
+	root := t.TempDir()
+	for _, rel := range renderedLibvirtFiles {
+		writePlainFile(t, filepath.Join(root, rel), "x\n")
+	}
+	vaultHCL := filepath.Join(root, "vault", "vault.hcl")
+	writePlainFile(t, vaultHCL, "enable_unauthenticated_access = [\"generate-root\"]\n")
+
+	a := &app{root: root}
+	state, summary, err := a.inspectHostLibvirt(context.Background(), converge.ObserveFast)
+	if err != nil {
+		t.Fatalf("inspectHostLibvirt: %v", err)
+	}
+	if state != converge.StateDrifted || !strings.Contains(summary, "enable_unauthenticated_access") {
+		t.Errorf("inspectHostLibvirt = (%q, %q), want (DRIFTED, mentions enable_unauthenticated_access)", state, summary)
+	}
+
+	writePlainFile(t, vaultHCL, "ui = true\n")
+	assertProbeState(t, a.inspectHostLibvirt, converge.StateConverged)
+}
