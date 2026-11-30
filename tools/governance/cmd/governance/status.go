@@ -309,10 +309,21 @@ func (a *app) inspectHostLibvirt(_ context.Context, _ converge.ObserveMode) (con
 	case 0:
 		return converge.StateAbsent, "rendered vault/haproxy configs absent", nil
 	case len(renderedLibvirtFiles):
-		return converge.StateConverged, "all 4 libvirt/Vault rendered configs present", nil
+		return a.inspectVaultHCLBreakGlassDrift()
 	default:
 		return converge.StateDrifted, fmt.Sprintf("%d/%d rendered configs present", present, len(renderedLibvirtFiles)), nil
 	}
+}
+
+func (a *app) inspectVaultHCLBreakGlassDrift() (converge.NodeState, string, error) {
+	raw, err := os.ReadFile(filepath.Join(a.root, renderedLibvirtFiles[0]))
+	if err != nil {
+		return "", "", fmt.Errorf("status: read %s: %w", renderedLibvirtFiles[0], err)
+	}
+	if strings.Contains(string(raw), "enable_unauthenticated_access") {
+		return converge.StateDrifted, "vault/vault.hcl retains persistent enable_unauthenticated_access", nil
+	}
+	return converge.StateConverged, "all 4 libvirt/Vault rendered configs present", nil
 }
 
 func (a *app) inspectHostVaultProxy(ctx context.Context, _ converge.ObserveMode) (converge.NodeState, string, error) {
