@@ -54,6 +54,7 @@ resource "vault_kv_secret_v2" "registry_tenant_bastion" {
             for algo_key, _ in local.constrained_intermediate_algorithms : algo_key => vault_pki_secret_backend_root_sign_intermediate.pki_constrained_signed["${name}/${algo_key}"].certificate
           }
           assignable_policy = lookup(local.constrained_assignable_by_mount, name, null)
+          bastion_roles     = lookup(local.constrained_bastion_roles_by_mount, name, [])
         } if local.constrained_intermediates[name].owner == each.key
       }
     })

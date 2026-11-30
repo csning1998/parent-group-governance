@@ -17,6 +17,7 @@ locals {
       root_ca_id            = "ec-p384"
       common_name           = "On-prem SPIRE Upstream Intermediate CA"
       max_path_length       = 2
+      tenant_manages_roles  = false
       permitted_dns_domains = local.stage_domains
       excluded_dns_domains  = []
       permitted_uri_domains = local.stage_domains
@@ -35,6 +36,7 @@ locals {
       root_ca_id            = "ec-p384"
       common_name           = "On-prem Downstream Vault Intermediate CA"
       max_path_length       = 2
+      tenant_manages_roles  = false
       permitted_dns_domains = concat([local.network_allocation.domain_suffix], local.cilium_hubble_extra_dns_domains)
       excluded_dns_domains  = []
       permitted_uri_domains = []
@@ -49,6 +51,7 @@ locals {
       root_ca_id            = "ec-p384"
       common_name           = "On-prem Platform Leaf Intermediate CA"
       max_path_length       = 0
+      tenant_manages_roles  = true
       permitted_dns_domains = [local.network_allocation.domain_suffix, local.kubernetes_default_cluster_domain]
       excluded_dns_domains  = []
       permitted_uri_domains = []
@@ -61,6 +64,27 @@ locals {
         paths = {
           "issue/{owner}-*" = ["create", "update"]
           "sign/{owner}-*"  = ["create", "update"]
+        }
+      }
+    }
+    # Isolates workstation SPIRE x509pop node attestation so general platform leaf certs cannot satisfy the CA bundle.
+    "pki-leaf-spire-workstation" = {
+      owner                 = local.platform_tenant
+      root_ca_id            = "ec-p384"
+      common_name           = "On-prem Workstation SPIRE x509pop Attestation CA"
+      max_path_length       = 0
+      tenant_manages_roles  = false
+      permitted_dns_domains = local.stage_domains
+      excluded_dns_domains  = []
+      permitted_uri_domains = []
+      excluded_uri_domains  = [local.network_allocation.domain_suffix, ".${local.network_allocation.domain_suffix}"]
+      permitted_ip_ranges   = []
+      excluded_ip_ranges    = ["0.0.0.0/0", "::/0"]
+      assignable = {
+        suffix = "issuer"
+        scopes = ["owned"]
+        paths = {
+          "issue/{owner}-workstation" = ["create", "update"]
         }
       }
     }
@@ -112,6 +136,10 @@ locals {
   constrained_assignable_by_mount = {
     for name, policy in vault_policy.pki_constrained_assignable : local.constrained_assignable[name].mount => policy.name
   }
+
+  constrained_bastion_roles_by_mount = {
+    "pki-leaf-spire-workstation" = [vault_pki_secret_backend_role.spire_workstation_x509pop.name]
+  }
 }
 
 # The tenant cannot rewrite the policy because the tenant ACL does not grant any write on sys/policies/acl.
@@ -129,8 +157,10 @@ resource "vault_policy" "pki_constrained_assignable" {
   })
 }
 
+# Ordering after operator_administrator lets Day-2 applies grant new mount paths before creating the mount, and unmount before revoking access.
 resource "vault_mount" "pki_constrained" {
-  for_each = local.constrained_intermediates
+  for_each   = local.constrained_intermediates
+  depends_on = [vault_policy.operator_administrator]
 
   provider    = vault.bastion
   path        = each.key
@@ -208,4 +238,28 @@ resource "vault_pki_secret_backend_config_issuers" "pki_constrained_default" {
   backend                       = vault_mount.pki_constrained[each.key].path
   default                       = vault_pki_secret_backend_issuer.pki_constrained["${each.key}/${each.value.root_ca_id}"].issuer_id
   default_follows_latest_issuer = false
+}
+
+resource "vault_pki_secret_backend_role" "spire_workstation_x509pop" {
+  provider = vault.bastion
+  backend  = vault_mount.pki_constrained["pki-leaf-spire-workstation"].path
+  name     = "${local.platform_tenant}-workstation"
+
+  allowed_domains       = [for domain in local.stage_domains : "${local.platform_tenant}-workstation.${domain}"]
+  allow_bare_domains    = true
+  allow_subdomains      = false
+  allow_glob_domains    = false
+  allow_any_name        = false
+  allow_ip_sans         = false
+  allow_localhost       = false
+  enforce_hostnames     = true
+  client_flag           = true
+  server_flag           = false
+  code_signing_flag     = false
+  email_protection_flag = false
+  key_type              = "ec"
+  key_bits              = 384
+  ttl                   = 60 * 60 * 24 * 30 # 30 Days
+  max_ttl               = 60 * 60 * 24 * 90 # 90 Days
+  no_store              = false
 }
