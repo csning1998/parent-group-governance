@@ -234,10 +234,14 @@ func (a *app) buildWorkstationDeps() converge.WorkstationDeps {
 			RunnerConfigPath:                   a.issuedTokens.GitLabGroupRunner.ConfigPath,
 			PlatformFoundationDeployTokenMount: a.issuedTokens.PlatformFoundationDeployToken.Vault.Mount,
 			PlatformFoundationDeployTokenPath:  a.issuedTokens.PlatformFoundationDeployToken.Vault.Path,
+			GalaxyAPITokenMount:                a.issuedTokens.GalaxyAPIToken.Vault.Mount,
+			GalaxyAPITokenPath:                 a.issuedTokens.GalaxyAPIToken.Vault.Path,
+			GalaxyAPITokenField:                a.issuedTokens.GalaxyAPIToken.Vault.Field,
 			ReadKVMap:                          a.readVaultKVMap,
 			VerifySonarQubeAdmin:               a.verifySonarQubeAdmin,
 			VerifyGroupVariable:                a.verifyGroupVariable,
 			VerifyProjectVariables:             a.verifyProjectVariables,
+			VerifyGalaxyAPITokenVariable:       a.verifyGalaxyAPITokenVariable,
 			RotateSonarQubeAdmin:               a.convergeRotateSonarQubeAdmin,
 			RegisterGitLabGroupRunner:          func(ctx context.Context, _ converge.ConvergeContext) error { return a.registerGitLabGroupRunner(ctx) },
 			IssueSonarQubeAnalysisToken:        func(ctx context.Context, _ converge.ConvergeContext) error { return a.issueSonarQubeAnalysisToken(ctx) },
@@ -246,6 +250,9 @@ func (a *app) buildWorkstationDeps() converge.WorkstationDeps {
 			},
 			IssuePlatformFoundationDeployToken: func(ctx context.Context, _ converge.ConvergeContext) error {
 				return a.issuePlatformFoundationDeployToken(ctx)
+			},
+			IssueGalaxyAPIToken: func(ctx context.Context, _ converge.ConvergeContext) error {
+				return a.issueGalaxyAPIToken(ctx)
 			},
 		},
 	}
@@ -671,4 +678,16 @@ func countExpectedProjectVars(ctx context.Context, a *app) (int, error) {
 		keysPerProject += len(bot.VariableKeys)
 	}
 	return len(projects) * keysPerProject, nil
+}
+
+func (a *app) verifyGalaxyAPITokenVariable(ctx context.Context) (bool, error) {
+	cfg := a.issuedTokens.GalaxyAPIToken
+	if cfg.Project == "" || cfg.GitLabProjectVariableKey == "" {
+		return false, nil
+	}
+	client, topLevelGroup, _, ok := a.newObserveGitLabClient(ctx)
+	if !ok {
+		return false, nil
+	}
+	return client.HasProjectVariable(ctx, topLevelGroup+"/"+cfg.Project, cfg.GitLabProjectVariableKey)
 }

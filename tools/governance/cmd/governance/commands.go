@@ -40,6 +40,13 @@ func (a *app) newCredentialsCmd() *cobra.Command {
 			return a.issuePlatformFoundationDeployToken(cmd.Context())
 		},
 	})
+	issueCmd.AddCommand(&cobra.Command{
+		Use:   "galaxy-api-token",
+		Short: "Sync the Ansible Galaxy API token from Bastion Vault into platform-foundation CI variables",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.issueGalaxyAPIToken(cmd.Context())
+		},
+	})
 	cmd.AddCommand(issueCmd)
 
 	return cmd

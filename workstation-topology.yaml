@@ -192,3 +192,10 @@ service_issued_tokens:
     vault:
       vault_kv_mount: "secret"
       vault_kv_path: "parent-group-governance/gitlab/platform-foundation-deploy-token"
+  galaxy_api_token:
+    project: "platform-foundation"
+    vault:
+      vault_kv_mount: "secret"
+      vault_kv_path: "parent-group-governance/ansible-galaxy/api-token"
+      vault_kv_field: "token"
+    gitlab_project_variable_key: "ANSIBLE_GALAXY_API_KEY"

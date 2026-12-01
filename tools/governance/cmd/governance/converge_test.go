@@ -341,8 +341,8 @@ func TestWorkstationGraphWiringAndConvergeHelpers(t *testing.T) {
 
 	f.a.stdout, f.a.stderr = io.Discard, io.Discard
 	graph, err := f.a.resolveWorkstationGraph()
-	if err != nil || len(graph.Order()) != 29 {
-		t.Fatalf("resolveWorkstationGraph = (%d nodes, %v), want 29 nodes", len(graph.Order()), err)
+	if err != nil || len(graph.Order()) != 30 {
+		t.Fatalf("resolveWorkstationGraph = (%d nodes, %v), want 30 nodes", len(graph.Order()), err)
 	}
 	if got := stageLabel(converge.Stage(99)); got != "Stage 99" {
 		t.Errorf("stageLabel(99) = %q, want Stage 99", got)

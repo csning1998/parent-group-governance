@@ -241,3 +241,33 @@ func (a *app) issuePlatformFoundationDeployToken(ctx context.Context) error {
 	a.out.Print(ui.OK, fmt.Sprintf("Issued deploy token %q for %s at %s/%s.", cfg.TokenName, projectPath, cfg.Vault.Mount, cfg.Vault.Path))
 	return nil
 }
+
+func (a *app) issueGalaxyAPIToken(ctx context.Context) error {
+	cfg := a.issuedTokens.GalaxyAPIToken
+	if cfg.Project == "" {
+		return errors.New("service_issued_tokens.galaxy_api_token.project is not configured")
+	}
+	origin, err := a.resolveOrigin(ctx)
+	if err != nil {
+		return err
+	}
+	kv, err := a.newAdministratorKV()
+	if err != nil {
+		return err
+	}
+	gitlab, _, err := a.newGitLabClient(ctx, kv, origin.APIURL)
+	if err != nil {
+		return err
+	}
+	projectPath := origin.TopLevelGroup + "/" + cfg.Project
+	if err := (issuedtokens.GalaxyAPITokenPublication{
+		Config:      cfg,
+		ProjectPath: projectPath,
+		Vault:       kv,
+		GitLab:      gitlab,
+	}).Run(ctx); err != nil {
+		return err
+	}
+	a.out.Print(ui.OK, fmt.Sprintf("Synced %s from %s/%s to %s.", cfg.GitLabProjectVariableKey, cfg.Vault.Mount, cfg.Vault.Path, projectPath))
+	return nil
+}

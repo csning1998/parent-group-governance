@@ -29,6 +29,13 @@ type ProjectDeployTokenConfig struct {
 	Vault     VaultLocation `yaml:"vault"`
 }
 
+// GalaxyAPITokenConfig declares the manually seeded Ansible Galaxy API token synced to a GitLab project variable.
+type GalaxyAPITokenConfig struct {
+	Project                  string     `yaml:"project"`
+	Vault                    VaultField `yaml:"vault"`
+	GitLabProjectVariableKey string     `yaml:"gitlab_project_variable_key"`
+}
+
 // SonarQubeAnalysisTokenConfig declares configuration for the shared SonarQube analysis token used by group CI pipelines.
 type SonarQubeAnalysisTokenConfig struct {
 	UserTokensEndpoint     string     `yaml:"user_tokens_endpoint"`
@@ -63,6 +70,7 @@ type Config struct {
 	GitLabGroupRunner             GitLabGroupRunnerConfig      `yaml:"gitlab_group_runner"`
 	CodeReviewerVariables         CodeReviewerVariablesConfig  `yaml:"code_reviewer_variables"`
 	PlatformFoundationDeployToken ProjectDeployTokenConfig     `yaml:"platform_foundation_deploy_token"`
+	GalaxyAPIToken                GalaxyAPITokenConfig         `yaml:"galaxy_api_token"`
 }
 
 // Load parses the service_issued_tokens section from the topology configuration at path.
