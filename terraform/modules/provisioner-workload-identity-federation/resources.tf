@@ -126,6 +126,10 @@ resource "anthropic_federation_rule" "this" {
   target = {
     service_account_id = anthropic_service_account.this[0].id
   }
+
+  lifecycle {
+    replace_triggered_by = [anthropic_service_account.this[0].id]
+  }
 }
 
 resource "azuread_application" "this" {
