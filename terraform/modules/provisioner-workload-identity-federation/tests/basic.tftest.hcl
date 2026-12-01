@@ -510,3 +510,34 @@ run "rejects_invalid_azure_openai_endpoint" {
 
   expect_failures = [var.azure_federation]
 }
+
+run "anthropic_rule_replace_setup" {
+  command = apply
+
+  variables {
+    anthropic_federation = {
+      issuer_id         = "fdis_TESTISSUER0000000000"
+      organization_id   = "abcdef01-2345-4678-89ab-cdef01234567"
+      workspace_id      = "wrkspc_TESTWORKSPACE000000000"
+      organization_role = "developer"
+    }
+  }
+}
+
+run "anthropic_rule_replaced_with_service_account" {
+  command = apply
+
+  variables {
+    anthropic_federation = {
+      issuer_id         = "fdis_TESTISSUER0000000000"
+      organization_id   = "abcdef01-2345-4678-89ab-cdef01234567"
+      workspace_id      = "wrkspc_TESTWORKSPACE000000000"
+      organization_role = "admin"
+    }
+  }
+
+  assert {
+    condition     = output.federation_bindings["anthropic"].federation_rule_id != run.anthropic_rule_replace_setup.federation_bindings["anthropic"].federation_rule_id
+    error_message = "anthropic_federation_rule must be replaced when anthropic_service_account changes"
+  }
+}
