@@ -35,6 +35,7 @@ const (
 	defaultDeployTokenValueField    = "token"
 	defaultGalaxyTokenKVPath        = "parent-group-governance/ansible-galaxy/api-token"
 	defaultGalaxyTokenKVField       = "token"
+	msgKVReaderNotConfigured        = "KV reader not configured"
 )
 
 // CredentialObserverDeps injects Vault/service probes and credential issuance callbacks.
@@ -155,7 +156,7 @@ func BuildWorkstationGraph(deps WorkstationDeps) (*Graph, error) {
 
 func inspectSonarAdminPassword(ctx context.Context, deps CredentialObserverDeps) (NodeReport, error) {
 	if deps.ReadKVMap == nil {
-		return NodeReport{ID: NodeCredentialsSonarQubeAdminPassword, Stage: StageBastionObservability, State: StateBlocked, Summary: "KV reader not configured"}, nil
+		return NodeReport{ID: NodeCredentialsSonarQubeAdminPassword, Stage: StageBastionObservability, State: StateBlocked, Summary: msgKVReaderNotConfigured}, nil
 	}
 	data, found, err := deps.ReadKVMap(ctx, secretMount, sonarAdminKVPath)
 	if err != nil {
@@ -197,7 +198,7 @@ func inspectGitLabGroupRunner(deps CredentialObserverDeps) (NodeReport, error) {
 
 func inspectSonarQubeAnalysisToken(ctx context.Context, deps CredentialObserverDeps) (NodeReport, error) {
 	if deps.ReadKVMap == nil {
-		return NodeReport{ID: NodeCredentialsSonarQubeAnalysisToken, Stage: StageDownstream, State: StateBlocked, Summary: "KV reader not configured"}, nil
+		return NodeReport{ID: NodeCredentialsSonarQubeAnalysisToken, Stage: StageDownstream, State: StateBlocked, Summary: msgKVReaderNotConfigured}, nil
 	}
 	data, found, err := deps.ReadKVMap(ctx, secretMount, sonarAnalysisKVPath)
 	if err != nil {
@@ -237,7 +238,7 @@ func inspectCodeReviewerVariables(ctx context.Context, deps CredentialObserverDe
 
 func inspectPlatformFoundationDeployToken(ctx context.Context, deps CredentialObserverDeps) (NodeReport, error) {
 	if deps.ReadKVMap == nil {
-		return NodeReport{ID: NodeCredentialsPlatformFoundationDeployToken, Stage: StageDownstream, State: StateBlocked, Summary: "KV reader not configured"}, nil
+		return NodeReport{ID: NodeCredentialsPlatformFoundationDeployToken, Stage: StageDownstream, State: StateBlocked, Summary: msgKVReaderNotConfigured}, nil
 	}
 	mount := deps.PlatformFoundationDeployTokenMount
 	if mount == "" {
@@ -259,7 +260,7 @@ func inspectPlatformFoundationDeployToken(ctx context.Context, deps CredentialOb
 
 func inspectGalaxyAPIToken(ctx context.Context, deps CredentialObserverDeps) (NodeReport, error) {
 	if deps.ReadKVMap == nil {
-		return NodeReport{ID: NodeCredentialsGalaxyAPIToken, Stage: StageDownstream, State: StateBlocked, Summary: "KV reader not configured"}, nil
+		return NodeReport{ID: NodeCredentialsGalaxyAPIToken, Stage: StageDownstream, State: StateBlocked, Summary: msgKVReaderNotConfigured}, nil
 	}
 	mount := deps.GalaxyAPITokenMount
 	if mount == "" {

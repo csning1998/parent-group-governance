@@ -142,3 +142,16 @@ func TestProjectDeployTokenIssuanceMissingProject(t *testing.T) {
 		t.Fatalf("expected ErrMissingProjects, got %v", err)
 	}
 }
+
+func TestProjectDeployTokenIssuanceValidationErrors(t *testing.T) {
+	cases := []ProjectDeployTokenIssuance{
+		{},
+		{Config: ProjectDeployTokenConfig{Project: "p", TokenName: "t", Scopes: []string{"s"}}},
+		{Config: ProjectDeployTokenConfig{Project: "p", TokenName: "t", Scopes: []string{"s"}, Vault: VaultLocation{Mount: "m", Path: "p"}}},
+	}
+	for i, tc := range cases {
+		if _, err := tc.Run(context.Background()); err == nil {
+			t.Fatalf("case %d: expected validation error, got nil", i)
+		}
+	}
+}

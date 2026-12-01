@@ -116,3 +116,16 @@ func TestGalaxyAPITokenPublicationPropagatesVaultError(t *testing.T) {
 		t.Fatalf("expected 0 variable writes, got %d", len(gl.calls))
 	}
 }
+
+func TestGalaxyAPITokenPublicationValidationErrors(t *testing.T) {
+	cases := []GalaxyAPITokenPublication{
+		{},
+		{Config: GalaxyAPITokenConfig{Project: "p", GitLabProjectVariableKey: "K"}},
+		{Config: GalaxyAPITokenConfig{Project: "p", GitLabProjectVariableKey: "K", Vault: VaultField{Mount: "m", Path: "p", Field: "f"}}},
+	}
+	for i, tc := range cases {
+		if err := tc.Run(context.Background()); err == nil {
+			t.Fatalf("case %d: expected validation error, got nil", i)
+		}
+	}
+}

@@ -581,3 +581,30 @@ func TestCredentialGalaxyAPITokenNodeBlockedAndConverged(t *testing.T) {
 	}), NodeCredentialsGalaxyAPIToken)
 	assertInspectState(t, converged, ObserveFast, StateConverged)
 }
+
+func TestCredentialGalaxyAPITokenNodeDrifted(t *testing.T) {
+	drifted := findNodeByID(t, BuildCredentialNodes(CredentialObserverDeps{
+		ReadKVMap: func(context.Context, string, string) (map[string]string, bool, error) {
+			return map[string]string{"token": "galaxy-secret"}, true, nil
+		},
+		VerifyGalaxyAPITokenVariable: func(context.Context) (bool, error) { return false, nil },
+	}), NodeCredentialsGalaxyAPIToken)
+	assertInspectState(t, drifted, ObserveFast, StateDrifted)
+}
+
+func TestCredentialPlatformFoundationDeployTokenNode(t *testing.T) {
+	blocked := findNodeByID(t, BuildCredentialNodes(CredentialObserverDeps{}), NodeCredentialsPlatformFoundationDeployToken)
+	assertInspectState(t, blocked, ObserveFast, StateBlocked)
+
+	absent := findNodeByID(t, BuildCredentialNodes(CredentialObserverDeps{
+		ReadKVMap: func(context.Context, string, string) (map[string]string, bool, error) { return nil, false, nil },
+	}), NodeCredentialsPlatformFoundationDeployToken)
+	assertInspectState(t, absent, ObserveFast, StateAbsent)
+
+	converged := findNodeByID(t, BuildCredentialNodes(CredentialObserverDeps{
+		ReadKVMap: func(context.Context, string, string) (map[string]string, bool, error) {
+			return map[string]string{"username": "gitlab+deploy-token-1", "token": "gldt-ok"}, true, nil
+		},
+	}), NodeCredentialsPlatformFoundationDeployToken)
+	assertInspectState(t, converged, ObserveFast, StateConverged)
+}

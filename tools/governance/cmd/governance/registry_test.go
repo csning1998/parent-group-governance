@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"strings"
@@ -112,5 +113,18 @@ func TestNewRegistryCmd(t *testing.T) {
 	}
 	if sub.Flags().Lookup("sha256") == nil {
 		t.Fatal("expected --sha256 flag on record-collection")
+	}
+}
+
+func TestRecordCollectionThroughFakeVaultProxy(t *testing.T) {
+	a, vault, _ := newIssuedTokensApp(t, nil)
+	sha := strings.Repeat("a", 64)
+	a.in = bufio.NewReader(strings.NewReader("1.2.3\n" + sha + "\n"))
+	if err := a.recordCollectionInteractive(context.Background()); err != nil {
+		t.Fatalf("recordCollectionInteractive: %v", err)
+	}
+	got := vault.secrets["registry/platform/collections/1.2.3"]
+	if got["version"] != "1.2.3" || got["sha256"] != sha {
+		t.Fatalf("unexpected stored collection record: %+v", got)
 	}
 }
