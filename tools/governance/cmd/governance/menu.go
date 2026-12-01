@@ -266,6 +266,9 @@ func (a *app) buildCredentialsMenuOptions() []menuOption {
 			menuOption{"[Credentials] Publish the Code Reviewer Variables", func(ctx context.Context) error { return a.publishCodeReviewerVariables(ctx) }},
 		)
 	}
+	options = append(options,
+		menuOption{"[Registry] Record Collection SHA256", func(ctx context.Context) error { return a.recordCollectionInteractive(ctx) }},
+	)
 	return append(options, menuOption{"Back", nil})
 }
 

@@ -166,6 +166,7 @@ func (a *app) newRootCmd() *cobra.Command {
 		a.newHostCmd(),
 		a.newVaultCmd(),
 		a.newCredentialsCmd(),
+		a.newRegistryCmd(),
 		a.newTerraformCmd(),
 		a.newStateAuditCmd(),
 		a.newEnvCmd(),
