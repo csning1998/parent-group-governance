@@ -230,17 +230,22 @@ func (a *app) buildWorkstationDeps() converge.WorkstationDeps {
 			InspectLayerApplied:  a.inspectGitLabLayerApplied,
 		},
 		Credentials: converge.CredentialObserverDeps{
-			ProjectRoot:                 a.root,
-			RunnerConfigPath:            a.issuedTokens.GitLabGroupRunner.ConfigPath,
-			ReadKVMap:                   a.readVaultKVMap,
-			VerifySonarQubeAdmin:        a.verifySonarQubeAdmin,
-			VerifyGroupVariable:         a.verifyGroupVariable,
-			VerifyProjectVariables:      a.verifyProjectVariables,
-			RotateSonarQubeAdmin:        a.convergeRotateSonarQubeAdmin,
-			RegisterGitLabGroupRunner:   func(ctx context.Context, _ converge.ConvergeContext) error { return a.registerGitLabGroupRunner(ctx) },
-			IssueSonarQubeAnalysisToken: func(ctx context.Context, _ converge.ConvergeContext) error { return a.issueSonarQubeAnalysisToken(ctx) },
+			ProjectRoot:                        a.root,
+			RunnerConfigPath:                   a.issuedTokens.GitLabGroupRunner.ConfigPath,
+			PlatformFoundationDeployTokenMount: a.issuedTokens.PlatformFoundationDeployToken.Vault.Mount,
+			PlatformFoundationDeployTokenPath:  a.issuedTokens.PlatformFoundationDeployToken.Vault.Path,
+			ReadKVMap:                          a.readVaultKVMap,
+			VerifySonarQubeAdmin:               a.verifySonarQubeAdmin,
+			VerifyGroupVariable:                a.verifyGroupVariable,
+			VerifyProjectVariables:             a.verifyProjectVariables,
+			RotateSonarQubeAdmin:               a.convergeRotateSonarQubeAdmin,
+			RegisterGitLabGroupRunner:          func(ctx context.Context, _ converge.ConvergeContext) error { return a.registerGitLabGroupRunner(ctx) },
+			IssueSonarQubeAnalysisToken:        func(ctx context.Context, _ converge.ConvergeContext) error { return a.issueSonarQubeAnalysisToken(ctx) },
 			PublishCodeReviewerVariables: func(ctx context.Context, _ converge.ConvergeContext) error {
 				return a.publishCodeReviewerVariables(ctx)
+			},
+			IssuePlatformFoundationDeployToken: func(ctx context.Context, _ converge.ConvergeContext) error {
+				return a.issuePlatformFoundationDeployToken(ctx)
 			},
 		},
 	}

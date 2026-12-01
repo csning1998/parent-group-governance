@@ -19,27 +19,35 @@ const (
 	NodeCredentialsSonarQubeAnalysisToken = "credentials.sonarqube_analysis_token"
 	// NodeCredentialsCodeReviewerVariables converges code-reviewer bot variables across listed projects.
 	NodeCredentialsCodeReviewerVariables = "credentials.code_reviewer_variables"
+	// NodeCredentialsPlatformFoundationDeployToken converges the platform-foundation project deploy token in Vault.
+	NodeCredentialsPlatformFoundationDeployToken = "credentials.platform_foundation_deploy_token"
 
-	sonarAdminKVPath        = "parent-group-governance/sonarqube/admin-account"
-	sonarAdminKVField       = "sonarqube_admin_password"
-	sonarAnalysisKVPath     = "parent-group-governance/sonarqube/ci-analysis-bot"
-	sonarAnalysisKVField    = "sonarqube_ci_token"
-	sonarTokenGroupVarKey   = "SONAR_TOKEN"
-	defaultRunnerConfigPath = "gitlab-runner-configs/config.toml"
+	sonarAdminKVPath                = "parent-group-governance/sonarqube/admin-account"
+	sonarAdminKVField               = "sonarqube_admin_password"
+	sonarAnalysisKVPath             = "parent-group-governance/sonarqube/ci-analysis-bot"
+	sonarAnalysisKVField            = "sonarqube_ci_token"
+	sonarTokenGroupVarKey           = "SONAR_TOKEN"
+	defaultRunnerConfigPath         = "gitlab-runner-configs/config.toml"
+	defaultDeployTokenKVPath        = "parent-group-governance/gitlab/platform-foundation-deploy-token"
+	defaultDeployTokenUsernameField = "username"
+	defaultDeployTokenValueField    = "token"
 )
 
 // CredentialObserverDeps injects Vault/service probes and credential issuance callbacks.
 type CredentialObserverDeps struct {
-	ProjectRoot                  string
-	RunnerConfigPath             string
-	ReadKVMap                    func(ctx context.Context, mount, path string) (map[string]string, bool, error)
-	VerifySonarQubeAdmin         func(ctx context.Context) (bool, error)
-	VerifyGroupVariable          func(ctx context.Context, key string) (bool, error)
-	VerifyProjectVariables       func(ctx context.Context) (present, total int, err error)
-	RotateSonarQubeAdmin         func(ctx context.Context, req ConvergeContext) error
-	RegisterGitLabGroupRunner    func(ctx context.Context, req ConvergeContext) error
-	IssueSonarQubeAnalysisToken  func(ctx context.Context, req ConvergeContext) error
-	PublishCodeReviewerVariables func(ctx context.Context, req ConvergeContext) error
+	ProjectRoot                        string
+	RunnerConfigPath                   string
+	PlatformFoundationDeployTokenMount string
+	PlatformFoundationDeployTokenPath  string
+	ReadKVMap                          func(ctx context.Context, mount, path string) (map[string]string, bool, error)
+	VerifySonarQubeAdmin               func(ctx context.Context) (bool, error)
+	VerifyGroupVariable                func(ctx context.Context, key string) (bool, error)
+	VerifyProjectVariables             func(ctx context.Context) (present, total int, err error)
+	RotateSonarQubeAdmin               func(ctx context.Context, req ConvergeContext) error
+	RegisterGitLabGroupRunner          func(ctx context.Context, req ConvergeContext) error
+	IssueSonarQubeAnalysisToken        func(ctx context.Context, req ConvergeContext) error
+	PublishCodeReviewerVariables       func(ctx context.Context, req ConvergeContext) error
+	IssuePlatformFoundationDeployToken func(ctx context.Context, req ConvergeContext) error
 }
 
 // WorkstationDeps aggregates dependencies for all host, Vault, Terraform, and credential DAG nodes.
@@ -56,6 +64,7 @@ func DefaultRootHygieneDeps() []string {
 		NodeTerraformGroupGitLabConfiguration,
 		NodeCredentialsGitLabGroupRunner,
 		NodeCredentialsCodeReviewerVariables,
+		NodeCredentialsPlatformFoundationDeployToken,
 	}
 }
 
@@ -97,6 +106,15 @@ func BuildCredentialNodes(deps CredentialObserverDeps) []Node {
 				return inspectCodeReviewerVariables(ctx, deps)
 			},
 			converge: callConvergeAction(NodeCredentialsCodeReviewerVariables, deps.PublishCodeReviewerVariables),
+		},
+		&funcNode{
+			id:    NodeCredentialsPlatformFoundationDeployToken,
+			stage: StageDownstream,
+			deps:  []string{NodeTerraformAdministrationGitLab},
+			inspect: func(ctx context.Context, _ ObserveMode) (NodeReport, error) {
+				return inspectPlatformFoundationDeployToken(ctx, deps)
+			},
+			converge: callConvergeAction(NodeCredentialsPlatformFoundationDeployToken, deps.IssuePlatformFoundationDeployToken),
 		},
 	}
 }
@@ -196,4 +214,26 @@ func inspectCodeReviewerVariables(ctx context.Context, deps CredentialObserverDe
 		return NodeReport{ID: NodeCredentialsCodeReviewerVariables, Stage: StageDownstream, State: StateAbsent, Summary: "code-reviewer project variables not published yet"}, nil
 	}
 	return NodeReport{ID: NodeCredentialsCodeReviewerVariables, Stage: StageDownstream, State: StateDrifted, Summary: fmt.Sprintf("%d/%d code-reviewer project variables present", present, total)}, nil
+}
+
+func inspectPlatformFoundationDeployToken(ctx context.Context, deps CredentialObserverDeps) (NodeReport, error) {
+	if deps.ReadKVMap == nil {
+		return NodeReport{ID: NodeCredentialsPlatformFoundationDeployToken, Stage: StageDownstream, State: StateBlocked, Summary: "KV reader not configured"}, nil
+	}
+	mount := deps.PlatformFoundationDeployTokenMount
+	if mount == "" {
+		mount = secretMount
+	}
+	path := deps.PlatformFoundationDeployTokenPath
+	if path == "" {
+		path = defaultDeployTokenKVPath
+	}
+	data, found, err := deps.ReadKVMap(ctx, mount, path)
+	if err != nil {
+		return NodeReport{}, err
+	}
+	if !found || data[defaultDeployTokenUsernameField] == "" || data[defaultDeployTokenValueField] == "" {
+		return NodeReport{ID: NodeCredentialsPlatformFoundationDeployToken, Stage: StageDownstream, State: StateAbsent, Summary: "platform-foundation deploy token not issued yet"}, nil
+	}
+	return NodeReport{ID: NodeCredentialsPlatformFoundationDeployToken, Stage: StageDownstream, State: StateConverged, Summary: "platform-foundation deploy token stored in Vault"}, nil
 }

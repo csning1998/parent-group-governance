@@ -42,6 +42,35 @@ func (v vaultKV) WriteField(ctx context.Context, f issuedtokens.VaultField, valu
 	return nil
 }
 
+// ReadMap reads string fields from a KV v2 secret document, returning found=false when absent.
+func (v vaultKV) ReadMap(ctx context.Context, loc issuedtokens.VaultLocation) (map[string]string, bool, error) {
+	secret, err := v.client.KVv2(loc.Mount).Get(ctx, loc.Path)
+	if errors.Is(err, vaultapi.ErrSecretNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("read %s/%s: %w", loc.Mount, loc.Path, err)
+	}
+	if secret == nil || secret.Data == nil {
+		return nil, false, nil
+	}
+	out := make(map[string]string, len(secret.Data))
+	for k, val := range secret.Data {
+		if str, ok := val.(string); ok {
+			out[k] = str
+		}
+	}
+	return out, true, nil
+}
+
+// WriteMap writes a multi-field KV v2 secret document at loc.
+func (v vaultKV) WriteMap(ctx context.Context, loc issuedtokens.VaultLocation, data map[string]any) error {
+	if _, err := v.client.KVv2(loc.Mount).Put(ctx, loc.Path, data); err != nil {
+		return fmt.Errorf("write %s/%s: %w", loc.Mount, loc.Path, err)
+	}
+	return nil
+}
+
 // ReadCertificate reads a PEM certificate stored at a Vault PKI logical path.
 func (v vaultKV) ReadCertificate(ctx context.Context, path string) (string, error) {
 	secret, err := v.client.Logical().ReadWithContext(ctx, path)
@@ -175,5 +204,40 @@ func (a *app) publishCodeReviewerVariables(ctx context.Context) error {
 		return err
 	}
 	a.out.Print(ui.OK, "The code reviewer variables reached "+strings.Join(projects, ", ")+".")
+	return nil
+}
+
+func (a *app) issuePlatformFoundationDeployToken(ctx context.Context) error {
+	cfg := a.issuedTokens.PlatformFoundationDeployToken
+	if cfg.Project == "" {
+		return errors.New("service_issued_tokens.platform_foundation_deploy_token.project is not configured")
+	}
+	origin, err := a.resolveOrigin(ctx)
+	if err != nil {
+		return err
+	}
+	kv, err := a.newAdministratorKV()
+	if err != nil {
+		return err
+	}
+	gitlab, _, err := a.newGitLabClient(ctx, kv, origin.APIURL)
+	if err != nil {
+		return err
+	}
+	projectPath := origin.TopLevelGroup + "/" + cfg.Project
+	created, err := issuedtokens.ProjectDeployTokenIssuance{
+		Config:      cfg,
+		ProjectPath: projectPath,
+		GitLab:      gitlab,
+		Vault:       kv,
+	}.Run(ctx)
+	if err != nil {
+		return err
+	}
+	if !created {
+		a.out.Print(ui.OK, fmt.Sprintf("Deploy token %q for %s is already active and stored at %s/%s.", cfg.TokenName, projectPath, cfg.Vault.Mount, cfg.Vault.Path))
+		return nil
+	}
+	a.out.Print(ui.OK, fmt.Sprintf("Issued deploy token %q for %s at %s/%s.", cfg.TokenName, projectPath, cfg.Vault.Mount, cfg.Vault.Path))
 	return nil
 }

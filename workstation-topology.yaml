@@ -185,3 +185,10 @@ service_issued_tokens:
           vault_kv_path: "gitlab-ci-with-code-reviewer/integration/auto-version-tag-bot"
           vault_kv_field: "token"
         variable_keys: ["TAG_PUSH_TOKEN"]
+  platform_foundation_deploy_token:
+    project: "platform-foundation"
+    token_name: "platform-foundation-package-reader"
+    scopes: ["read_package_registry"]
+    vault:
+      vault_kv_mount: "secret"
+      vault_kv_path: "parent-group-governance/gitlab/platform-foundation-deploy-token"

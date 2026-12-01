@@ -33,6 +33,13 @@ func (a *app) newCredentialsCmd() *cobra.Command {
 		Short: "Write the code reviewer bot tokens into the variables of every listed project",
 		RunE:  func(cmd *cobra.Command, args []string) error { return a.publishCodeReviewerVariables(cmd.Context()) },
 	})
+	issueCmd.AddCommand(&cobra.Command{
+		Use:   "platform-foundation-deploy-token",
+		Short: "Issue the platform-foundation project deploy token and store it in Bastion Vault",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.issuePlatformFoundationDeployToken(cmd.Context())
+		},
+	})
 	cmd.AddCommand(issueCmd)
 
 	return cmd

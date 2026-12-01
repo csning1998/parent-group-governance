@@ -398,6 +398,7 @@ func TestBuildWorkstationGraphTopology(t *testing.T) {
 		NodeTerraformGroupGitLabConfiguration,
 		NodeCredentialsGitLabGroupRunner,
 		NodeCredentialsCodeReviewerVariables,
+		NodeCredentialsPlatformFoundationDeployToken,
 	}
 	if got := DefaultRootHygieneDeps(); !slices.Equal(got, wantRootDeps) {
 		t.Errorf("DefaultRootHygieneDeps() = %v, want %v", got, wantRootDeps)
@@ -408,8 +409,8 @@ func TestBuildWorkstationGraphTopology(t *testing.T) {
 		t.Fatalf("BuildWorkstationGraph unexpected error: %v", err)
 	}
 	order := graph.Order()
-	if len(order) != 28 {
-		t.Fatalf("graph node count = %d, want 28", len(order))
+	if len(order) != 29 {
+		t.Fatalf("graph node count = %d, want 29", len(order))
 	}
 
 	sub, err := graph.Subgraph(NodeTerraformFoundationVaultBastion)
@@ -540,6 +541,7 @@ func readAllConvergedVaultKV(_ context.Context, mount, path string) (map[string]
 	}
 	if mount == "secret" {
 		return map[string]string{
+			"username":                     "gitlab+deploy-token-1",
 			"token":                        "example-token",
 			"anthropic_admin_api_key":      "example-admin-key",
 			"anthropic_oauth_access_token": "example-oauth",

@@ -120,6 +120,51 @@ func (c *Client) CreateGroupRunner(ctx context.Context, r GroupRunner) (CreatedR
 	return created, nil
 }
 
+// ProjectDeployTokenRequest defines creation parameters for a GitLab project deploy token.
+type ProjectDeployTokenRequest struct {
+	Name   string
+	Scopes []string
+}
+
+// ProjectDeployToken represents a GitLab project deploy token returned by the REST API.
+type ProjectDeployToken struct {
+	ID       int      `json:"id"`
+	Name     string   `json:"name"`
+	Username string   `json:"username"`
+	Token    string   `json:"token"`
+	Scopes   []string `json:"scopes"`
+	Revoked  bool     `json:"revoked"`
+	Expired  bool     `json:"expired"`
+}
+
+// ListProjectDeployTokens lists deploy tokens configured on projectPath.
+func (c *Client) ListProjectDeployTokens(ctx context.Context, projectPath string) ([]ProjectDeployToken, error) {
+	var tokens []ProjectDeployToken
+	endpoint := projectsPathPrefix + url.PathEscape(projectPath) + "/deploy_tokens"
+	if err := c.send(ctx, http.MethodGet, endpoint, nil, &tokens); err != nil {
+		return nil, err
+	}
+	return tokens, nil
+}
+
+// CreateProjectDeployToken creates a deploy token on projectPath with the requested name and scopes.
+func (c *Client) CreateProjectDeployToken(ctx context.Context, projectPath string, req ProjectDeployTokenRequest) (ProjectDeployToken, error) {
+	form := url.Values{}
+	form.Set("name", req.Name)
+	for _, scope := range req.Scopes {
+		form.Add("scopes[]", scope)
+	}
+	var created ProjectDeployToken
+	endpoint := projectsPathPrefix + url.PathEscape(projectPath) + "/deploy_tokens"
+	if err := c.send(ctx, http.MethodPost, endpoint, form, &created); err != nil {
+		return ProjectDeployToken{}, err
+	}
+	if created.Username == "" || created.Token == "" {
+		return ProjectDeployToken{}, fmt.Errorf("gitlabapi: deploy token %q on %s returned incomplete credentials", req.Name, projectPath)
+	}
+	return created, nil
+}
+
 // upsertVariable sets masked_and_hidden only on creation because GitLab rejects hidden updates via PUT.
 func (c *Client) upsertVariable(ctx context.Context, collection string, v Variable) error {
 	form := url.Values{}
