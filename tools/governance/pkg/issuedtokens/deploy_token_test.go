@@ -155,3 +155,83 @@ func TestProjectDeployTokenIssuanceValidationErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectDeployTokenIssuanceReissuesOnUsernameMismatch(t *testing.T) {
+	gl := &fakeDeployTokenGitLab{
+		hasProject: true,
+		tokens: []gitlabapi.ProjectDeployToken{{
+			Name:     "platform-foundation-package-reader",
+			Username: "gitlab+deploy-token-other",
+			Scopes:   []string{"read_package_registry"},
+		}},
+		created: gitlabapi.ProjectDeployToken{
+			Name:     "platform-foundation-package-reader",
+			Username: "gitlab+deploy-token-10",
+			Token:    "gldt-fresh",
+			Scopes:   []string{"read_package_registry"},
+		},
+	}
+	vault := &fakeSecretMapStore{
+		found: true,
+		data:  map[string]string{"username": "gitlab+deploy-token-stale", "token": "gldt-stale"},
+	}
+	issuance := ProjectDeployTokenIssuance{
+		Config: ProjectDeployTokenConfig{
+			Project:   "platform-foundation",
+			TokenName: "platform-foundation-package-reader",
+			Scopes:    []string{"read_package_registry"},
+			Vault:     VaultLocation{Mount: "secret", Path: "parent-group-governance/gitlab/platform-foundation-deploy-token"},
+		},
+		ProjectPath: "example-group/platform-foundation",
+		GitLab:      gl,
+		Vault:       vault,
+	}
+
+	created, err := issuance.Run(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !created || gl.createCall != 1 || vault.writeCalls != 1 {
+		t.Fatalf("expected re-issuance on username mismatch, got created=%v create=%d write=%d", created, gl.createCall, vault.writeCalls)
+	}
+}
+
+func TestProjectDeployTokenIssuanceReissuesOnMissingScope(t *testing.T) {
+	gl := &fakeDeployTokenGitLab{
+		hasProject: true,
+		tokens: []gitlabapi.ProjectDeployToken{{
+			Name:     "platform-foundation-package-reader",
+			Username: "gitlab+deploy-token-7",
+			Scopes:   []string{"read_package_registry"},
+		}},
+		created: gitlabapi.ProjectDeployToken{
+			Name:     "platform-foundation-package-reader",
+			Username: "gitlab+deploy-token-11",
+			Token:    "gldt-expanded",
+			Scopes:   []string{"read_package_registry", "read_registry"},
+		},
+	}
+	vault := &fakeSecretMapStore{
+		found: true,
+		data:  map[string]string{"username": "gitlab+deploy-token-7", "token": "gldt-existing"},
+	}
+	issuance := ProjectDeployTokenIssuance{
+		Config: ProjectDeployTokenConfig{
+			Project:   "platform-foundation",
+			TokenName: "platform-foundation-package-reader",
+			Scopes:    []string{"read_package_registry", "read_registry"},
+			Vault:     VaultLocation{Mount: "secret", Path: "parent-group-governance/gitlab/platform-foundation-deploy-token"},
+		},
+		ProjectPath: "example-group/platform-foundation",
+		GitLab:      gl,
+		Vault:       vault,
+	}
+
+	created, err := issuance.Run(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !created || gl.createCall != 1 || vault.writeCalls != 1 {
+		t.Fatalf("expected re-issuance when required scope is missing, got created=%v create=%d write=%d", created, gl.createCall, vault.writeCalls)
+	}
+}
