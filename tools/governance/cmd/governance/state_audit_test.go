@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"testing"
 
 	"gitlab.com/csning1998-lab/parent-group-governance/tools/governance/internal/ui"
@@ -49,5 +51,59 @@ func TestRunStateAuditMenu(t *testing.T) {
 	err := a.runStateAuditMenu(context.Background())
 	if !errors.Is(err, stateaudit.ErrCredentialsMissing) {
 		t.Errorf("runStateAuditMenu error = %v, want ErrCredentialsMissing", err)
+	}
+}
+
+func TestStartStateAuditProgressCallback(t *testing.T) {
+	a := &app{stderr: io.Discard}
+	bar, onProgress := a.startStateAuditProgress()
+	onProgress(stateaudit.ProgressEvent{
+		LayerIndex:  1,
+		TotalLayers: 2,
+		LayerName:   "foundation-vault-bastion",
+		Version:     "current",
+	})
+	onProgress(stateaudit.ProgressEvent{
+		LayerIndex:  1,
+		TotalLayers: 2,
+		LayerName:   "foundation-vault-bastion",
+		Version:     "serial-2",
+	})
+	onProgress(stateaudit.ProgressEvent{
+		LayerIndex:  1,
+		TotalLayers: 2,
+		LayerName:   "foundation-vault-bastion",
+		Version:     "current",
+		Done:        true,
+	})
+	bar.Finish()
+}
+
+func TestBindStateAuditProgressClearsLineOnFinalLayerDone(t *testing.T) {
+	var buf bytes.Buffer
+	bar := ui.NewProgressBar(&buf, true)
+	defer bar.Finish()
+
+	onProgress := bindStateAuditProgress(bar)
+	onProgress(stateaudit.ProgressEvent{
+		LayerIndex:  1,
+		TotalLayers: 2,
+		LayerName:   "layer-1",
+		Version:     "current",
+		Done:        true,
+	})
+	if strings.HasSuffix(buf.String(), "\r\033[2K") {
+		t.Fatalf("progress bar cleared early after non-final layer: %q", buf.String())
+	}
+
+	onProgress(stateaudit.ProgressEvent{
+		LayerIndex:  2,
+		TotalLayers: 2,
+		LayerName:   "layer-2",
+		Version:     "current",
+		Done:        true,
+	})
+	if !strings.HasSuffix(buf.String(), "\r\033[2K") {
+		t.Errorf("progress bar did not clear line on final layer done: %q", buf.String())
 	}
 }

@@ -278,3 +278,44 @@ func twoLayerConfig() Config {
 		Detector: prefixDetector{},
 	}
 }
+
+func TestAuditStatesEmitsLayerProgress(t *testing.T) {
+	cfg := twoLayerConfig()
+	var events []ProgressEvent
+	cfg.OnProgress = func(ev ProgressEvent) {
+		events = append(events, ev)
+	}
+
+	if _, err := AuditStates(context.Background(), cfg); err != nil {
+		t.Fatalf("AuditStates: %v", err)
+	}
+	want := []ProgressEvent{
+		{LayerIndex: 1, TotalLayers: 2, LayerName: "a", Version: "current", Done: false},
+		{LayerIndex: 1, TotalLayers: 2, LayerName: "a", Version: "current", Done: true},
+		{LayerIndex: 2, TotalLayers: 2, LayerName: "b", Version: "current", Done: false},
+		{LayerIndex: 2, TotalLayers: 2, LayerName: "b", Version: "current", Done: true},
+	}
+	if !slices.Equal(events, want) {
+		t.Fatalf("events = %+v, want %+v", events, want)
+	}
+}
+
+func TestAuditStatesEmitsHistoryVersionProgress(t *testing.T) {
+	cfg := twoLayerConfig()
+	cfg.Layers = cfg.Layers[:1]
+	cfg.History = true
+	var labels []string
+	cfg.OnProgress = func(ev ProgressEvent) {
+		if !ev.Done {
+			labels = append(labels, ev.LayerName+"@"+ev.Version)
+		}
+	}
+
+	if _, err := AuditStates(context.Background(), cfg); err != nil {
+		t.Fatalf("AuditStates: %v", err)
+	}
+	want := []string{"a@current", "a@serial-2", "a@serial-1"}
+	if !slices.Equal(labels, want) {
+		t.Fatalf("labels = %v, want %v", labels, want)
+	}
+}
