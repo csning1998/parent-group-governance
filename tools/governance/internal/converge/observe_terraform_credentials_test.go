@@ -398,6 +398,7 @@ func TestBuildWorkstationGraphTopology(t *testing.T) {
 		NodeTerraformGroupGitLabConfiguration,
 		NodeCredentialsGitLabGroupRunner,
 		NodeCredentialsCodeReviewerVariables,
+		NodeCredentialsPlatformFoundationDeployToken,
 	}
 	if got := DefaultRootHygieneDeps(); !slices.Equal(got, wantRootDeps) {
 		t.Errorf("DefaultRootHygieneDeps() = %v, want %v", got, wantRootDeps)
@@ -408,8 +409,8 @@ func TestBuildWorkstationGraphTopology(t *testing.T) {
 		t.Fatalf("BuildWorkstationGraph unexpected error: %v", err)
 	}
 	order := graph.Order()
-	if len(order) != 28 {
-		t.Fatalf("graph node count = %d, want 28", len(order))
+	if len(order) != 30 {
+		t.Fatalf("graph node count = %d, want 30", len(order))
 	}
 
 	sub, err := graph.Subgraph(NodeTerraformFoundationVaultBastion)
@@ -502,12 +503,13 @@ func newFullPassWorkstationDeps(root string) WorkstationDeps {
 			InspectLayerApplied:  func(context.Context, string) (bool, error) { return true, nil },
 		},
 		Credentials: CredentialObserverDeps{
-			ProjectRoot:            root,
-			RunnerConfigPath:       "gitlab-runner-configs/config.toml",
-			ReadKVMap:              readAllConvergedVaultKV,
-			VerifySonarQubeAdmin:   func(context.Context) (bool, error) { return true, nil },
-			VerifyGroupVariable:    func(context.Context, string) (bool, error) { return true, nil },
-			VerifyProjectVariables: func(context.Context) (int, int, error) { return 4, 4, nil },
+			ProjectRoot:                  root,
+			RunnerConfigPath:             "gitlab-runner-configs/config.toml",
+			ReadKVMap:                    readAllConvergedVaultKV,
+			VerifySonarQubeAdmin:         func(context.Context) (bool, error) { return true, nil },
+			VerifyGroupVariable:          func(context.Context, string) (bool, error) { return true, nil },
+			VerifyProjectVariables:       func(context.Context) (int, int, error) { return 4, 4, nil },
+			VerifyGalaxyAPITokenVariable: func(context.Context) (bool, error) { return true, nil },
 		},
 	}
 }
@@ -540,6 +542,7 @@ func readAllConvergedVaultKV(_ context.Context, mount, path string) (map[string]
 	}
 	if mount == "secret" {
 		return map[string]string{
+			"username":                     "gitlab+deploy-token-1",
 			"token":                        "example-token",
 			"anthropic_admin_api_key":      "example-admin-key",
 			"anthropic_oauth_access_token": "example-oauth",
@@ -560,4 +563,47 @@ func indexOrderPositions(order []Node) map[string]int {
 		pos[n.ID()] = i
 	}
 	return pos
+}
+
+func TestCredentialGalaxyAPITokenNodeBlockedAndConverged(t *testing.T) {
+	blocked := findNodeByID(t, BuildCredentialNodes(CredentialObserverDeps{
+		ReadKVMap: func(context.Context, string, string) (map[string]string, bool, error) { return nil, false, nil },
+	}), NodeCredentialsGalaxyAPIToken)
+	rep := assertInspectState(t, blocked, ObserveFast, StateBlocked)
+	assertHintContains(t, rep, "vault kv put", "parent-group-governance/ansible-galaxy/api-token")
+
+	converged := findNodeByID(t, BuildCredentialNodes(CredentialObserverDeps{
+		ReadKVMap: func(context.Context, string, string) (map[string]string, bool, error) {
+			return map[string]string{"token": "galaxy-secret"}, true, nil
+		},
+		VerifyGalaxyAPITokenVariable: func(context.Context) (bool, error) { return true, nil },
+	}), NodeCredentialsGalaxyAPIToken)
+	assertInspectState(t, converged, ObserveFast, StateConverged)
+}
+
+func TestCredentialGalaxyAPITokenNodeDrifted(t *testing.T) {
+	drifted := findNodeByID(t, BuildCredentialNodes(CredentialObserverDeps{
+		ReadKVMap: func(context.Context, string, string) (map[string]string, bool, error) {
+			return map[string]string{"token": "galaxy-secret"}, true, nil
+		},
+		VerifyGalaxyAPITokenVariable: func(context.Context) (bool, error) { return false, nil },
+	}), NodeCredentialsGalaxyAPIToken)
+	assertInspectState(t, drifted, ObserveFast, StateDrifted)
+}
+
+func TestCredentialPlatformFoundationDeployTokenNode(t *testing.T) {
+	blocked := findNodeByID(t, BuildCredentialNodes(CredentialObserverDeps{}), NodeCredentialsPlatformFoundationDeployToken)
+	assertInspectState(t, blocked, ObserveFast, StateBlocked)
+
+	absent := findNodeByID(t, BuildCredentialNodes(CredentialObserverDeps{
+		ReadKVMap: func(context.Context, string, string) (map[string]string, bool, error) { return nil, false, nil },
+	}), NodeCredentialsPlatformFoundationDeployToken)
+	assertInspectState(t, absent, ObserveFast, StateAbsent)
+
+	converged := findNodeByID(t, BuildCredentialNodes(CredentialObserverDeps{
+		ReadKVMap: func(context.Context, string, string) (map[string]string, bool, error) {
+			return map[string]string{"username": "gitlab+deploy-token-1", "token": "gldt-ok"}, true, nil
+		},
+	}), NodeCredentialsPlatformFoundationDeployToken)
+	assertInspectState(t, converged, ObserveFast, StateConverged)
 }

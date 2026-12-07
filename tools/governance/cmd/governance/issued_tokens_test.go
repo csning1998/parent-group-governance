@@ -49,6 +49,10 @@ func (v *issuedVault) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer v.mu.Unlock()
 	logicalPath := strings.TrimPrefix(r.URL.Path, "/v1/")
 	if r.Method == http.MethodGet {
+		if logicalPath == "auth/token/lookup-self" {
+			writeJSON(w, map[string]any{"data": map[string]any{"id": "proxy-supplied"}})
+			return
+		}
 		if cert, ok := v.certs[logicalPath]; ok {
 			writeJSON(w, map[string]any{"data": map[string]any{"certificate": cert}})
 			return
@@ -110,6 +114,13 @@ func (s *issuedServices) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/user/runners":
 		w.WriteHeader(http.StatusCreated)
 		writeJSON(w, map[string]any{"id": 9171, "token": "glrt-issued"})
+	case "/projects/example-group/platform-foundation/deploy_tokens":
+		if r.Method == http.MethodGet {
+			writeJSON(w, []map[string]any{})
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		writeJSON(w, map[string]any{"id": 11, "name": r.Form.Get("name"), "username": "gitlab+deploy-token-11", "token": "gldt-11", "scopes": r.Form["scopes[]"]})
 	default:
 		writeJSON(w, map[string]any{})
 	}
@@ -337,5 +348,41 @@ func assertRequestsInclude(t *testing.T, got []string, want ...string) {
 		if !slices.Contains(got, request) {
 			t.Fatalf("requests %v lack %s", got, request)
 		}
+	}
+}
+
+func TestIssuePlatformFoundationDeployTokenEndToEnd(t *testing.T) {
+	a, vault, services := newIssuedTokensApp(t, nil)
+	a.issuedTokens.PlatformFoundationDeployToken = issuedtokens.ProjectDeployTokenConfig{
+		Project:   "platform-foundation",
+		TokenName: "platform-foundation-package-reader",
+		Scopes:    []string{"read_package_registry"},
+		Vault:     issuedtokens.VaultLocation{Mount: "secret", Path: "parent-group-governance/gitlab/platform-foundation-deploy-token"},
+	}
+	if err := a.issuePlatformFoundationDeployToken(context.Background()); err != nil {
+		t.Fatalf("issuePlatformFoundationDeployToken: %v", err)
+	}
+	got := vault.secrets["secret/parent-group-governance/gitlab/platform-foundation-deploy-token"]
+	if got["username"] != "gitlab+deploy-token-11" || got["token"] != "gldt-11" {
+		t.Fatalf("unexpected deploy token secret: %+v", got)
+	}
+	assertRequestsInclude(t, services.recorded(), "POST /projects/example-group%2Fplatform-foundation/deploy_tokens")
+}
+
+func TestIssueGalaxyAPITokenAndVerifyVariableEndToEnd(t *testing.T) {
+	a, vault, services := newIssuedTokensApp(t, nil)
+	vault.secrets["secret/parent-group-governance/ansible-galaxy/api-token"] = map[string]any{"token": "galaxy-secret"}
+	a.issuedTokens.GalaxyAPIToken = issuedtokens.GalaxyAPITokenConfig{
+		Project:                  "platform-foundation",
+		Vault:                    issuedtokens.VaultField{Mount: "secret", Path: "parent-group-governance/ansible-galaxy/api-token", Field: "token"},
+		GitLabProjectVariableKey: "ANSIBLE_GALAXY_API_KEY",
+	}
+	if err := a.issueGalaxyAPIToken(context.Background()); err != nil {
+		t.Fatalf("issueGalaxyAPIToken: %v", err)
+	}
+	assertRequestsInclude(t, services.recorded(), "PUT /projects/example-group%2Fplatform-foundation/variables/ANSIBLE_GALAXY_API_KEY")
+	ok, err := a.verifyGalaxyAPITokenVariable(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("verifyGalaxyAPITokenVariable = (%v, %v), want (true, nil)", ok, err)
 	}
 }

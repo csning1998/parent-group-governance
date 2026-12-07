@@ -266,6 +266,19 @@ func (a *app) buildCredentialsMenuOptions() []menuOption {
 			menuOption{"[Credentials] Publish the Code Reviewer Variables", func(ctx context.Context) error { return a.publishCodeReviewerVariables(ctx) }},
 		)
 	}
+	if a.issuedTokens.PlatformFoundationDeployToken.Project != "" {
+		options = append(options,
+			menuOption{"[Credentials] Issue the Platform Foundation Deploy Token", func(ctx context.Context) error { return a.issuePlatformFoundationDeployToken(ctx) }},
+		)
+	}
+	if a.issuedTokens.GalaxyAPIToken.Project != "" {
+		options = append(options,
+			menuOption{"[Credentials] Sync the Ansible Galaxy API Token", func(ctx context.Context) error { return a.issueGalaxyAPIToken(ctx) }},
+		)
+	}
+	options = append(options,
+		menuOption{"[Registry] Record Collection SHA256", func(ctx context.Context) error { return a.recordCollectionInteractive(ctx) }},
+	)
 	return append(options, menuOption{"Back", nil})
 }
 

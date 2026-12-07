@@ -15,6 +15,27 @@ type VaultField struct {
 	Field string `yaml:"vault_kv_field"`
 }
 
+// VaultLocation locates a KV v2 secret document without pinning a single field name.
+type VaultLocation struct {
+	Mount string `yaml:"vault_kv_mount"`
+	Path  string `yaml:"vault_kv_path"`
+}
+
+// ProjectDeployTokenConfig declares a GitLab project deploy token provisioned by ./governance.
+type ProjectDeployTokenConfig struct {
+	Project   string        `yaml:"project"`
+	TokenName string        `yaml:"token_name"`
+	Scopes    []string      `yaml:"scopes"`
+	Vault     VaultLocation `yaml:"vault"`
+}
+
+// GalaxyAPITokenConfig declares the manually seeded Ansible Galaxy API token synced to a GitLab project variable.
+type GalaxyAPITokenConfig struct {
+	Project                  string     `yaml:"project"`
+	Vault                    VaultField `yaml:"vault"`
+	GitLabProjectVariableKey string     `yaml:"gitlab_project_variable_key"`
+}
+
 // SonarQubeAnalysisTokenConfig declares configuration for the shared SonarQube analysis token used by group CI pipelines.
 type SonarQubeAnalysisTokenConfig struct {
 	UserTokensEndpoint     string     `yaml:"user_tokens_endpoint"`
@@ -44,10 +65,12 @@ type CodeReviewerVariablesConfig struct {
 
 // Config is the service_issued_tokens section of workstation-topology.yaml.
 type Config struct {
-	GitLabGroupRegistry    VaultField                   `yaml:"gitlab_group_registry"`
-	SonarQubeAnalysisToken SonarQubeAnalysisTokenConfig `yaml:"sonarqube_analysis_token"`
-	GitLabGroupRunner      GitLabGroupRunnerConfig      `yaml:"gitlab_group_runner"`
-	CodeReviewerVariables  CodeReviewerVariablesConfig  `yaml:"code_reviewer_variables"`
+	GitLabGroupRegistry           VaultField                   `yaml:"gitlab_group_registry"`
+	SonarQubeAnalysisToken        SonarQubeAnalysisTokenConfig `yaml:"sonarqube_analysis_token"`
+	GitLabGroupRunner             GitLabGroupRunnerConfig      `yaml:"gitlab_group_runner"`
+	CodeReviewerVariables         CodeReviewerVariablesConfig  `yaml:"code_reviewer_variables"`
+	PlatformFoundationDeployToken ProjectDeployTokenConfig     `yaml:"platform_foundation_deploy_token"`
+	GalaxyAPIToken                GalaxyAPITokenConfig         `yaml:"galaxy_api_token"`
 }
 
 // Load parses the service_issued_tokens section from the topology configuration at path.
