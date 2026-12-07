@@ -53,12 +53,19 @@ func (a *app) newAuditCommand() *cobra.Command {
 
 func (a *app) startStateAuditProgress() (*ui.ProgressBar, func(stateaudit.ProgressEvent)) {
 	bar := a.newProgressBar()
-	return bar, func(ev stateaudit.ProgressEvent) {
+	return bar, bindStateAuditProgress(bar)
+}
+
+func bindStateAuditProgress(bar *ui.ProgressBar) func(stateaudit.ProgressEvent) {
+	return func(ev stateaudit.ProgressEvent) {
 		completed := max(ev.LayerIndex-1, 0)
 		if ev.Done {
 			completed = ev.LayerIndex
 		}
 		bar.Update(completed, ev.TotalLayers, ev.LayerName+"@"+ev.Version)
+		if ev.Done && ev.LayerIndex >= ev.TotalLayers {
+			bar.Finish()
+		}
 	}
 }
 
