@@ -55,19 +55,47 @@ type Options struct {
 func AuditStates(ctx context.Context, cfg Config) (Report, error) {
 	var report Report
 	var findings []Finding
-	for _, layer := range cfg.Layers {
-		found, scanned, err := auditLayerState(ctx, cfg, layer)
+	totalLayers := len(cfg.Layers)
+	for i, layer := range cfg.Layers {
+		layerIndex := i + 1
+		emitProgress(cfg.OnProgress, ProgressEvent{
+			LayerIndex:  layerIndex,
+			TotalLayers: totalLayers,
+			LayerName:   layer.Name,
+			Version:     "current",
+		})
+		found, scanned, err := auditLayerState(ctx, cfg, layer, layerIndex, totalLayers)
 		if errors.Is(err, ErrStateMissing) {
+			emitProgress(cfg.OnProgress, ProgressEvent{
+				LayerIndex:  layerIndex,
+				TotalLayers: totalLayers,
+				LayerName:   layer.Name,
+				Version:     "current",
+				Done:        true,
+			})
 			continue
 		}
 		if err != nil {
 			return Report{}, fmt.Errorf("stateaudit: layer %s: %w", layer.Name, err)
 		}
+		emitProgress(cfg.OnProgress, ProgressEvent{
+			LayerIndex:  layerIndex,
+			TotalLayers: totalLayers,
+			LayerName:   layer.Name,
+			Version:     "current",
+			Done:        true,
+		})
 		findings = append(findings, found...)
 		report.Scanned = append(report.Scanned, scanned...)
 	}
 	report.Findings, report.UnusedIgnores = ApplyIgnores(findings, cfg.Ignores)
 	return report, nil
+}
+
+func emitProgress(fn func(ProgressEvent), ev ProgressEvent) {
+	if fn != nil {
+		fn(ev)
+	}
 }
 
 // BuildConfigFromEnv constructs an audit Config for terraformDir using TF_HTTP credentials and GITLAB_TERRAFORM_STATE_BASE from getenv.
@@ -141,7 +169,7 @@ func AuditAndReport(ctx context.Context, cfg Config, w io.Writer) error {
 	return nil
 }
 
-func auditLayerState(ctx context.Context, cfg Config, layer Layer) ([]Finding, []string, error) {
+func auditLayerState(ctx context.Context, cfg Config, layer Layer, layerIndex, totalLayers int) ([]Finding, []string, error) {
 	current, err := cfg.Source.FetchCurrent(ctx, layer.Address)
 	if err != nil {
 		return nil, nil, err
@@ -160,6 +188,13 @@ func auditLayerState(ctx context.Context, cfg Config, layer Layer) ([]Finding, [
 		return nil, nil, err
 	}
 	for serial := state.Serial - 1; serial >= 1; serial-- {
+		version := "serial-" + strconv.Itoa(serial)
+		emitProgress(cfg.OnProgress, ProgressEvent{
+			LayerIndex:  layerIndex,
+			TotalLayers: totalLayers,
+			LayerName:   layer.Name,
+			Version:     version,
+		})
 		document, err := cfg.Source.FetchVersion(ctx, layer.Address, serial)
 		if errors.Is(err, ErrVersionMissing) {
 			continue
@@ -167,7 +202,6 @@ func auditLayerState(ctx context.Context, cfg Config, layer Layer) ([]Finding, [
 		if err != nil {
 			return nil, nil, err
 		}
-		version := "serial-" + strconv.Itoa(serial)
 		found, err := scanState(layer.Name, version, document, cfg.Detector, cfg.Reveal)
 		if err != nil {
 			return nil, nil, err

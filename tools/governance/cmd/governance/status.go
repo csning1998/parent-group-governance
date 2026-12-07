@@ -93,9 +93,13 @@ func (a *app) runStatus(ctx context.Context, mode converge.ObserveMode, target s
 	return nil
 }
 
-func (a *app) startObserveProgress() (*ui.ProgressBar, func(converge.ObserveEvent)) {
+func (a *app) newProgressBar() *ui.ProgressBar {
 	errW := a.errWriter()
-	bar := ui.NewProgressBar(errW, ui.IsTerminalWriter(errW))
+	return ui.NewProgressBar(errW, ui.IsTerminalWriter(errW))
+}
+
+func (a *app) startObserveProgress() (*ui.ProgressBar, func(converge.ObserveEvent)) {
+	bar := a.newProgressBar()
 	return bar, func(ev converge.ObserveEvent) {
 		completed := max(ev.Index-1, 0)
 		if ev.Done {

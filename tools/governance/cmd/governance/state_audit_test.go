@@ -51,3 +51,28 @@ func TestRunStateAuditMenu(t *testing.T) {
 		t.Errorf("runStateAuditMenu error = %v, want ErrCredentialsMissing", err)
 	}
 }
+
+func TestStartStateAuditProgressCallback(t *testing.T) {
+	a := &app{stderr: io.Discard}
+	bar, onProgress := a.startStateAuditProgress()
+	onProgress(stateaudit.ProgressEvent{
+		LayerIndex:  1,
+		TotalLayers: 2,
+		LayerName:   "foundation-vault-bastion",
+		Version:     "current",
+	})
+	onProgress(stateaudit.ProgressEvent{
+		LayerIndex:  1,
+		TotalLayers: 2,
+		LayerName:   "foundation-vault-bastion",
+		Version:     "serial-2",
+	})
+	onProgress(stateaudit.ProgressEvent{
+		LayerIndex:  1,
+		TotalLayers: 2,
+		LayerName:   "foundation-vault-bastion",
+		Version:     "current",
+		Done:        true,
+	})
+	bar.Finish()
+}
