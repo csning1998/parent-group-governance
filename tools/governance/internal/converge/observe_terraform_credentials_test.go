@@ -399,7 +399,6 @@ func TestBuildWorkstationGraphTopology(t *testing.T) {
 		NodeCredentialsGitLabGroupRunner,
 		NodeCredentialsCodeReviewerVariables,
 		NodeCredentialsPlatformFoundationDeployToken,
-		NodeCredentialsGalaxyAPIToken,
 	}
 	if got := DefaultRootHygieneDeps(); !slices.Equal(got, wantRootDeps) {
 		t.Errorf("DefaultRootHygieneDeps() = %v, want %v", got, wantRootDeps)

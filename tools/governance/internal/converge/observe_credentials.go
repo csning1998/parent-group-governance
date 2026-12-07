@@ -75,7 +75,6 @@ func DefaultRootHygieneDeps() []string {
 		NodeCredentialsGitLabGroupRunner,
 		NodeCredentialsCodeReviewerVariables,
 		NodeCredentialsPlatformFoundationDeployToken,
-		NodeCredentialsGalaxyAPIToken,
 	}
 }
 
