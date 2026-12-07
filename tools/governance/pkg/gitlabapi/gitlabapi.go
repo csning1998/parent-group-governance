@@ -21,6 +21,7 @@ const (
 	groupsPathPrefix    = "groups/"
 	projectsPathPrefix  = "projects/"
 	variablesPathSuffix = "/variables"
+	maxDeployTokenPages = 100
 )
 
 // Client authenticates every request with one personal access token.
@@ -137,14 +138,26 @@ type ProjectDeployToken struct {
 	Expired  bool     `json:"expired"`
 }
 
-// ListProjectDeployTokens lists deploy tokens configured on projectPath.
+// ListProjectDeployTokens lists active deploy tokens configured on projectPath across all pages.
 func (c *Client) ListProjectDeployTokens(ctx context.Context, projectPath string) ([]ProjectDeployToken, error) {
-	var tokens []ProjectDeployToken
-	endpoint := projectsPathPrefix + url.PathEscape(projectPath) + "/deploy_tokens"
-	if err := c.send(ctx, http.MethodGet, endpoint, nil, &tokens); err != nil {
-		return nil, err
+	var all []ProjectDeployToken
+	baseEndpoint := projectsPathPrefix + url.PathEscape(projectPath) + "/deploy_tokens"
+	page := "1"
+	for range maxDeployTokenPages {
+		var batch []ProjectDeployToken
+		endpoint := fmt.Sprintf("%s?active=true&per_page=100&page=%s", baseEndpoint, url.QueryEscape(page))
+		headers, err := c.sendWithHeaders(ctx, http.MethodGet, endpoint, nil, &batch)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, batch...)
+		nextPage := strings.TrimSpace(headers.Get("X-Next-Page"))
+		if nextPage == "" || nextPage == "0" {
+			return all, nil
+		}
+		page = nextPage
 	}
-	return tokens, nil
+	return nil, fmt.Errorf("gitlabapi: deploy tokens pagination exceeded %d pages for %s", maxDeployTokenPages, projectPath)
 }
 
 // CreateProjectDeployToken creates a deploy token on projectPath with the requested name and scopes.
@@ -186,10 +199,15 @@ func (c *Client) upsertVariable(ctx context.Context, collection string, v Variab
 
 // send omits form payloads and raw response decode errors from diagnostics to prevent credential disclosure.
 func (c *Client) send(ctx context.Context, method, path string, form url.Values, out any) error {
+	_, err := c.sendWithHeaders(ctx, method, path, form, out)
+	return err
+}
+
+func (c *Client) sendWithHeaders(ctx context.Context, method, path string, form url.Values, out any) (http.Header, error) {
 	endpoint := c.baseURL + "/" + path
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return fmt.Errorf("gitlabapi: build %s %s: %w", method, endpoint, err)
+		return nil, fmt.Errorf("gitlabapi: build %s %s: %w", method, endpoint, err)
 	}
 	req.Header.Set("PRIVATE-TOKEN", c.token)
 	if form != nil {
@@ -198,24 +216,24 @@ func (c *Client) send(ctx context.Context, method, path string, form url.Values,
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("gitlabapi: %s %s: %w", method, endpoint, err)
+		return nil, fmt.Errorf("gitlabapi: %s %s: %w", method, endpoint, err)
 	}
 	// Close failure is secondary after reading the response.
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return fmt.Errorf("%w: %s %s", ErrNotFound, method, endpoint)
+		return nil, fmt.Errorf("%w: %s %s", ErrNotFound, method, endpoint)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// Body read failure is ignored because the HTTP status code already captures the error.
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("gitlabapi: %s %s returned %d: %s", method, endpoint, resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("gitlabapi: %s %s returned %d: %s", method, endpoint, resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	if out == nil {
-		return nil
+		return resp.Header, nil
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("gitlabapi: decode the response of %s %s", method, endpoint)
+		return nil, fmt.Errorf("gitlabapi: decode the response of %s %s", method, endpoint)
 	}
-	return nil
+	return resp.Header, nil
 }

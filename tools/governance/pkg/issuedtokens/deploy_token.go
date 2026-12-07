@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"gitlab.com/csning1998-lab/parent-group-governance/tools/governance/pkg/gitlabapi"
 )
@@ -41,16 +42,18 @@ func (p ProjectDeployTokenIssuance) Run(ctx context.Context) (bool, error) {
 	if !found {
 		return false, fmt.Errorf("%w: %s", ErrMissingProjects, p.ProjectPath)
 	}
-	active, err := p.hasActiveDeployToken(ctx)
+	username, stored, err := p.storedUsername(ctx)
 	if err != nil {
 		return false, err
 	}
-	stored, err := p.hasStoredCredentials(ctx)
-	if err != nil {
-		return false, err
-	}
-	if active && stored {
-		return false, nil
+	if stored {
+		active, err := p.hasActiveDeployToken(ctx, username)
+		if err != nil {
+			return false, err
+		}
+		if active {
+			return false, nil
+		}
 	}
 	created, err := p.GitLab.CreateProjectDeployToken(ctx, p.ProjectPath, gitlabapi.ProjectDeployTokenRequest{
 		Name:   p.Config.TokenName,
@@ -82,23 +85,35 @@ func (p ProjectDeployTokenIssuance) validate() error {
 	return nil
 }
 
-func (p ProjectDeployTokenIssuance) hasActiveDeployToken(ctx context.Context) (bool, error) {
+func (p ProjectDeployTokenIssuance) hasActiveDeployToken(ctx context.Context, username string) (bool, error) {
 	tokens, err := p.GitLab.ListProjectDeployTokens(ctx, p.ProjectPath)
 	if err != nil {
 		return false, err
 	}
 	for _, tok := range tokens {
-		if tok.Name == p.Config.TokenName && !tok.Revoked && !tok.Expired {
+		if tok.Name == p.Config.TokenName && tok.Username == username && !tok.Revoked && !tok.Expired && hasAllScopes(tok.Scopes, p.Config.Scopes) {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-func (p ProjectDeployTokenIssuance) hasStoredCredentials(ctx context.Context) (bool, error) {
+func hasAllScopes(have, want []string) bool {
+	for _, scope := range want {
+		if !slices.Contains(have, scope) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p ProjectDeployTokenIssuance) storedUsername(ctx context.Context) (string, bool, error) {
 	data, found, err := p.Vault.ReadMap(ctx, p.Config.Vault)
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
-	return found && data["username"] != "" && data["token"] != "", nil
+	if !found || data["username"] == "" || data["token"] == "" {
+		return "", false, nil
+	}
+	return data["username"], true, nil
 }
