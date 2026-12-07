@@ -72,6 +72,8 @@ workstation_selinux_fcontext_present:
     ftype: a
   - target: "{{ workstation_selinux_lab_root }}/personal/monte-carlo-portfolio-trader/.git(/.*)?"
     ftype: a
+  - target: "{{ workstation_selinux_lab_root }}/personal/GT-OMSCS/minimum-c-programming-training/.git(/.*)?"
+    ftype: a
   - target: "{{ workstation_selinux_lab_root }}/template/template-project/.git(/.*)?"
     ftype: a
   - target: "{{ workstation_selinux_lab_root }}/template/template-project-fullstack/.git(/.*)?"
@@ -147,6 +149,7 @@ workstation_selinux_restorecon_paths:
   - "{{ workstation_selinux_lab_root }}/personal/app-content-matter/.git"
   - "{{ workstation_selinux_lab_root }}/personal/LaTeX_Documents/.git"
   - "{{ workstation_selinux_lab_root }}/personal/monte-carlo-portfolio-trader/.git"
+  - "{{ workstation_selinux_lab_root }}/personal/GT-OMSCS/minimum-c-programming-training/.git"
   - "{{ workstation_selinux_lab_root }}/template/template-project/.git"
   - "{{ workstation_selinux_lab_root }}/template/template-project-fullstack/.git"
   - "{{ workstation_selinux_lab_root }}/gitlab-ci-with-code-reviewer/.git"
