@@ -24,14 +24,24 @@ var ErrCredentialsMissing = errors.New("stateaudit: TF_HTTP_USERNAME and TF_HTTP
 // ErrRevealRefused reports --reveal outside an interactive terminal to prevent secret output to logs, pipes, or files.
 var ErrRevealRefused = errors.New("stateaudit: --reveal prints values to an interactive terminal alone, outside CI")
 
+// ProgressEvent reports per-layer and per-version progress during AuditStates.
+type ProgressEvent struct {
+	LayerIndex  int
+	TotalLayers int
+	LayerName   string
+	Version     string
+	Done        bool
+}
+
 // Config contains the inputs of one audit.
 type Config struct {
-	Layers   []Layer
-	Source   StateSource
-	Detector ValueDetector
-	Ignores  []Ignore
-	History  bool
-	Reveal   bool
+	Layers     []Layer
+	Source     StateSource
+	Detector   ValueDetector
+	Ignores    []Ignore
+	History    bool
+	Reveal     bool
+	OnProgress func(ProgressEvent)
 }
 
 // Options configures target selection for a state audit.
