@@ -1,14 +1,12 @@
 #!/bin/sh
-# Validates commit messages against Conventional Commits using the reviewer container image.
+# Validates commit messages against Conventional Commits via stdin without bind mounts or SELinux relabeling.
 # Activation: git config core.hooksPath .githooks
 
-set -e
+set -eu
 
 MSG_FILE="$1"
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 
-# Derives the container registry path from the origin remote and the tag pinned in .gitlab-ci.yml to keep the hook
-# portable across group renames. Setting REVIEWER_IMAGE overrides the derived reference.
 IMAGE="${REVIEWER_IMAGE:-}"
 if [ -z "${IMAGE}" ]; then
     origin="$(git remote get-url origin)"
@@ -27,7 +25,7 @@ if [ -z "${IMAGE}" ]; then
             ;;
     esac
     top_level_group="${project_path%%/*}"
-    reviewer_tag="$(sed -n 's|.*reviewer_image: .*/reviewer:\([0-9][0-9.]*\).*|\1|p' "${REPO_ROOT}/.gitlab-ci.yml" | head -n 1)"
+    reviewer_tag="$(sed -n 's|.*reviewer_image: .*/reviewer:\([A-Za-z0-9._-]*\).*|\1|p' "${REPO_ROOT}/.gitlab-ci.yml" | head -n 1)"
     if [ -z "${reviewer_tag}" ]; then
         echo "commit-msg: .gitlab-ci.yml declares no reviewer_image tag, set REVIEWER_IMAGE." >&2
         exit 1
@@ -35,16 +33,9 @@ if [ -z "${IMAGE}" ]; then
     IMAGE="registry.${host}/${top_level_group}/gitlab-ci-with-code-reviewer/reviewer:${reviewer_tag}"
 fi
 
-# Relabel .git for container access when SELinux is enforcing.
-if command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; then
-    chcon -t container_file_t -R "${REPO_ROOT}/.git" || true
-fi
-
-# Mounts only .git because message linting does not read the working tree.
-podman run --rm \
-    -v "${REPO_ROOT}/.git:/repo/.git:ro" \
-    -v "$(realpath "${MSG_FILE}"):/repo/COMMIT_EDITMSG:ro" \
-    -w /repo \
+podman run --rm -i \
+    --network=none \
+    --cap-drop=ALL \
+    --security-opt no-new-privileges \
     "$IMAGE" \
-    commitlint --config /etc/commitlint/commitlint.config.cjs \
-    --cwd /repo --edit /repo/COMMIT_EDITMSG
+    commitlint --config /etc/commitlint/commitlint.config.cjs < "$MSG_FILE"
