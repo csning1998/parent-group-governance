@@ -536,6 +536,11 @@ run "anthropic_rule_replaced_with_service_account" {
     }
   }
 
+  # Mock provider omits ForceNew metadata; force SA replacement to exercise replace_triggered_by.
+  plan_options {
+    replace = [anthropic_service_account.this[0]]
+  }
+
   assert {
     condition     = output.federation_bindings["anthropic"].federation_rule_id != run.anthropic_rule_replace_setup.federation_bindings["anthropic"].federation_rule_id
     error_message = "anthropic_federation_rule must be replaced when anthropic_service_account changes"
