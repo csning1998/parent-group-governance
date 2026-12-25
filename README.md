@@ -441,11 +441,11 @@ The Root CA resource in `foundation-vault-bastion` sets `prevent_destroy` becaus
 
 Credentials which Terraform providers would persist in state are issued outside Terraform through `./governance credentials issue`:
 
-| Command                                                   | Destination                                                                                               | Guardrail                                                              |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `./governance credentials issue sonarqube-analysis-token` | `secret/parent-group-governance/sonarqube/ci-analysis-bot` and GitLab group variable `SONAR_TOKEN`        | Revokes all earlier `gitlab-ci-analysis*` tokens                       |
-| `./governance credentials issue gitlab-group-runner`      | `gitlab-runner-configs/config.toml` (mode `0600`)                                                         | Refuses execution if `config.toml` already exists                      |
-| `./governance credentials issue code-reviewer-variables`  | `REVIEW_MR_REVIEWER`, `CLAUDE_MR_REVIEWER`, `GEMINI_MR_REVIEWER`, and `TAG_PUSH_TOKEN` per listed project | Validates every target project in GitLab prior to writing any variable |
+| Command                                                   | Destination                                                                                        | Guardrail                                                              |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `./governance credentials issue sonarqube-analysis-token` | `secret/parent-group-governance/sonarqube/ci-analysis-bot` and GitLab group variable `SONAR_TOKEN` | Revokes all earlier `gitlab-ci-analysis*` tokens                       |
+| `./governance credentials issue gitlab-group-runner`      | `gitlab-runner-configs/config.toml` (mode `0600`)                                                  | Refuses execution if `config.toml` already exists                      |
+| `./governance credentials issue code-reviewer-variables`  | `REVIEW_MR_REVIEWER` and `TAG_PUSH_TOKEN` per listed project                                       | Validates every target project in GitLab prior to writing any variable |
 
 The trade off of out of state issuance is that Terraform plans do not detect drift on those credentials; recreated projects or groups require executing the matching `./governance credentials issue` command again.
 

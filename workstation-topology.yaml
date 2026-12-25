@@ -70,6 +70,9 @@ operator_vault_proxy:
         - "platform/ai-provider"
       code_reviewer_variable_projects:
         - "parent-group-governance"
+        - "platform-engineering-lab/on-premise-agent"
+        - "template/template-project"
+        - "template/template-project-fullstack"
     platform-foundation:
       listen_port: 8211
     administrator:
@@ -179,8 +182,7 @@ service_issued_tokens:
           vault_kv_mount: "secret"
           vault_kv_path: "gitlab-ci-with-code-reviewer/integration/code-reviewer-bot"
           vault_kv_field: "token"
-        variable_keys:
-          ["REVIEW_MR_REVIEWER", "CLAUDE_MR_REVIEWER", "GEMINI_MR_REVIEWER"]
+        variable_keys: ["REVIEW_MR_REVIEWER"]
       - vault:
           vault_kv_mount: "secret"
           vault_kv_path: "gitlab-ci-with-code-reviewer/integration/auto-version-tag-bot"

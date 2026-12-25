@@ -3,6 +3,7 @@ package issuedtokens
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -47,7 +48,7 @@ var (
 	reviewerBotField = VaultField{Mount: "secret", Path: "gitlab-ci-with-code-reviewer/integration/code-reviewer-bot", Field: "token"}
 	tagBotField      = VaultField{Mount: "secret", Path: "gitlab-ci-with-code-reviewer/integration/auto-version-tag-bot", Field: "token"}
 	reviewerConfig   = CodeReviewerVariablesConfig{BotTokens: []ReviewerBotToken{
-		{Vault: reviewerBotField, VariableKeys: []string{"REVIEW_MR_REVIEWER", "CLAUDE_MR_REVIEWER", "GEMINI_MR_REVIEWER"}},
+		{Vault: reviewerBotField, VariableKeys: []string{"REVIEW_MR_REVIEWER"}},
 		{Vault: tagBotField, VariableKeys: []string{"TAG_PUSH_TOKEN"}},
 	}}
 )
@@ -60,12 +61,8 @@ func TestCodeReviewerVariablesPublicationRun(t *testing.T) {
 			wantReads: 2,
 			wantWrites: []string{
 				"example-group/example-governance REVIEW_MR_REVIEWER=reviewer-token",
-				"example-group/example-governance CLAUDE_MR_REVIEWER=reviewer-token",
-				"example-group/example-governance GEMINI_MR_REVIEWER=reviewer-token",
 				"example-group/example-governance TAG_PUSH_TOKEN=tag-token",
 				"example-group/example-reviewer REVIEW_MR_REVIEWER=reviewer-token",
-				"example-group/example-reviewer CLAUDE_MR_REVIEWER=reviewer-token",
-				"example-group/example-reviewer GEMINI_MR_REVIEWER=reviewer-token",
 				"example-group/example-reviewer TAG_PUSH_TOKEN=tag-token",
 			},
 		},
@@ -125,5 +122,44 @@ func assertPublication(t *testing.T, tc publicationCase, err error, vault *fakeS
 	}
 	if vault.reads != tc.wantReads || !slices.Equal(gitlab.writes, tc.wantWrites) {
 		t.Fatalf("got %d reads and writes %v, want %d reads and writes %v", vault.reads, gitlab.writes, tc.wantReads, tc.wantWrites)
+	}
+}
+
+// TestWorkstationTopologyOmitsLegacyReviewerAliases verifies workstation-topology.yaml publishes only REVIEW_MR_REVIEWER for the reviewer bot token.
+func TestWorkstationTopologyOmitsLegacyReviewerAliases(t *testing.T) {
+	cfg, err := Load(filepath.Join("..", "..", "..", "..", "workstation-topology.yaml"))
+	if err != nil {
+		t.Fatalf("load workstation-topology.yaml: %v", err)
+	}
+	if len(cfg.CodeReviewerVariables.BotTokens) == 0 {
+		t.Fatal("workstation-topology.yaml declares no code_reviewer_variables.bot_tokens")
+	}
+	gotKeys := cfg.CodeReviewerVariables.BotTokens[0].VariableKeys
+	wantKeys := []string{"REVIEW_MR_REVIEWER"}
+	if !slices.Equal(gotKeys, wantKeys) {
+		t.Fatalf("bot_tokens[0].variable_keys = %v, want %v", gotKeys, wantKeys)
+	}
+
+	vault := &fakeSecretReader{values: map[VaultField]string{reviewerBotField: "reviewer-token", tagBotField: "tag-token"}}
+	gitlab := &fakeProjectVariables{present: map[string]bool{"example-group/example-project": true}}
+	if err := (CodeReviewerVariablesPublication{
+		Config:   cfg.CodeReviewerVariables,
+		Projects: []string{"example-group/example-project"},
+		Vault:    vault,
+		GitLab:   gitlab,
+	}).Run(context.Background()); err != nil {
+		t.Fatalf("publish from workstation-topology.yaml: %v", err)
+	}
+	for _, write := range gitlab.writes {
+		if strings.Contains(write, "CLAUDE_MR_REVIEWER") || strings.Contains(write, "GEMINI_MR_REVIEWER") {
+			t.Fatalf("unexpected legacy reviewer alias write: %s", write)
+		}
+	}
+	wantWrites := []string{
+		"example-group/example-project REVIEW_MR_REVIEWER=reviewer-token",
+		"example-group/example-project TAG_PUSH_TOKEN=tag-token",
+	}
+	if !slices.Equal(gitlab.writes, wantWrites) {
+		t.Fatalf("got writes %v, want %v", gitlab.writes, wantWrites)
 	}
 }
