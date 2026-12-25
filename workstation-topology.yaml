@@ -70,6 +70,9 @@ operator_vault_proxy:
         - "platform/ai-provider"
       code_reviewer_variable_projects:
         - "parent-group-governance"
+        - "platform-engineering-lab/on-premise-agent"
+        - "template/template-project"
+        - "template/template-project-fullstack"
     platform-foundation:
       listen_port: 8211
     administrator:
