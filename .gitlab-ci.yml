@@ -69,6 +69,8 @@ test:python:
 
 security:sonarqube:
   needs:
+    - job: fmt:prepare-pusher
+      artifacts: true
     - job: test:go
       optional: true
     - job: test:python
