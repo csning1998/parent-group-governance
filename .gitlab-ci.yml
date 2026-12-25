@@ -1,45 +1,48 @@
 ---
 include:
   - local: .gitlab/ci/modules-terraform.yml
-  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/core@1.8.6
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/core@1.9.0
     inputs:
-      reviewer_image: $CI_REGISTRY/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/reviewer:1.8.6
+      reviewer_image: $CI_REGISTRY/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/reviewer:1.9.0
       review_models:
-        - "claude-sonnet-5.5"
-        - "claude-opus-5.5"
-        - "claude-fable-5.2"
-        - "gemini-4-neon"
-        - "gemini-4-hydrogen"
-        - "gemini-4-carbon"
-        - "gemini-4-argon"
-        - "azure-gpt-5.4-mini"
+        - 'triage-gemini-helium-medium'
+        - 'triage-gemini-helium-high'
+        - 'correctness-gemini-4-neon-high'
+        - 'correctness-gemini-4-neon-xhigh'
+        - 'iac-ops-gemini-4-neon-high'
+        - 'iac-ops-gemini-4-neon-xhigh'
+        - 'security-gemini-4-neon-high'
+        - 'security-gemini-4-neon-xhigh'
+        - 'generic-gemini-4-neon-high'
+        - 'generic-gemini-4-carbon-high'
       enable_sonarqube: true
       # The group runner is registered with the tag and reaches SonarQube on the host network sonarqube-ci-net.
-      sonar_scanner_tags: ["sonarqube-network"]
-      sonar_go_coverage_path: "tools/governance/coverage.out"
-  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/iac-terraform@1.8.6
+      sonar_scanner_tags: ['sonarqube-network']
+      sonar_go_coverage_path: 'tools/governance/coverage.out'
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/iac-terraform@1.9.0
     inputs:
       # CKV_GLB_1, CKV_GLB_3, CKV_GLB_4: require GitLab Premium/Ultimate merge request approval and push rules.
       # CKV_TF_1: enforces commit-pinned Git URLs. Modules use immutable semantic versions from GitLab Terraform Registry.
-      checkov_skip: "CKV_GLB_1,CKV_GLB_3,CKV_GLB_4,CKV_TF_1"
-  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/iac-ansible@1.8.6
+      checkov_skip: 'CKV_GLB_1,CKV_GLB_3,CKV_GLB_4,CKV_TF_1'
+      terraform_test_allow_empty: false
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/iac-ansible@1.9.0
     inputs:
-      ansible_globs: ["ansible/**/*"]
-  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/lang-go@1.8.6
+      ansible_globs: ['ansible/**/*']
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/lang-go@1.9.0
     inputs:
-      go_image: "golang:1.27-alpine" # ML-DSA certificate handling MUST build with Go 1.27
-      golangci_image: "golangci/golangci-lint:v2.15.0-alpine"
-      go_dir: "tools/governance"
-      go_fmt_path: "./tools/governance"
+      go_image: 'golang:1.27-alpine' # ML-DSA certificate handling MUST build with Go 1.27
+      golangci_image: 'golangci/golangci-lint:v2.15.0-alpine'
+      go_dir: 'tools/governance'
+      go_fmt_path: './tools/governance'
       go_globs:
         [
-          "tools/governance/**/*.go",
-          "tools/governance/go.mod",
-          "tools/governance/go.sum",
+          'tools/governance/**/*.go',
+          'tools/governance/go.mod',
+          'tools/governance/go.sum',
         ]
-  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/auto-tag@1.8.6
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/auto-tag@1.9.0
     inputs:
-      reviewer_image: $CI_REGISTRY/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/reviewer:1.8.6
+      reviewer_image: $CI_REGISTRY/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/reviewer:1.9.0
 
 test:go:
   rules:
@@ -66,6 +69,8 @@ test:python:
 
 security:sonarqube:
   needs:
+    - job: fmt:prepare-pusher
+      artifacts: true
     - job: test:go
       optional: true
     - job: test:python
