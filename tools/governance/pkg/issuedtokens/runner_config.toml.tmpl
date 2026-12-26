@@ -1,6 +1,6 @@
 # Specifies the maximum number of concurrent job executions globally across all registered runners. This value MAY be increased provided sufficient host system resources are available.
-concurrent = 4
-check_interval = 0
+concurrent = 8
+check_interval = 1
 
 [[runners]]
   name         = "{{.Name}}"
@@ -8,6 +8,7 @@ check_interval = 0
   token        = "{{.Token}}"
   executor     = "docker"
   run_untagged = true
+  request_concurrency = 2
   [runners.docker]
     image                        = "alpine:latest"
     host                         = "unix:///run/podman/podman.sock"
