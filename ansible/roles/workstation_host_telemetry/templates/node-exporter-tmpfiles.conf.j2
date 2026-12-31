@@ -1,0 +1,4 @@
+# Restores textfile collector ACL entries and mask after package tmpfiles rules apply mode 0755 on boot.
+a+ {{ workstation_host_telemetry_host_telemetry_scrape.textfile_collector_dir }} - - - - u:{{ workstation_host_telemetry_operator_user }}:rwx
+a+ {{ workstation_host_telemetry_host_telemetry_scrape.textfile_collector_dir }} - - - - d:u:prometheus:r--
+a+ {{ workstation_host_telemetry_host_telemetry_scrape.textfile_collector_dir }} - - - - m::rwx

@@ -1,0 +1,98 @@
+---
+- name: Verify Terraform plugin cache uses persistent storage with zero /tmp symlinks
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    workstation_cloud_cli_role_root: "{{ playbook_dir | dirname }}"
+    workstation_cloud_cli_tasks_file: "{{ workstation_cloud_cli_role_root }}/tasks/main.yaml"
+    workstation_cloud_cli_repo_root: "{{ workstation_cloud_cli_role_root | dirname | dirname | dirname }}"
+    workstation_cloud_cli_workspace_root: "{{ workstation_cloud_cli_repo_root | dirname }}"
+    workstation_cloud_cli_terraformrc_path: "{{ lookup('env', 'HOME') }}/.terraformrc"
+    workstation_cloud_cli_expected_cache_dir: "{{ lookup('env', 'HOME') }}/.terraform.d/plugin-cache"
+    workstation_cloud_cli_cache_fixtures:
+      - name: positive_persistent_home_cache
+        path: /home/example/.terraform.d/plugin-cache
+        expect_valid: true
+      - name: negative_tmp_cache_rejected
+        path: /tmp/tf-plugin-cache
+        expect_valid: false
+      - name: negative_var_tmp_cache_rejected
+        path: /var/tmp/tf-plugin-cache
+        expect_valid: false
+
+  tasks:
+    - name: Evaluate synthetic plugin cache path fixtures
+      ansible.builtin.set_fact:
+        workstation_cloud_cli_fixture_failures: >-
+          {% set errs = [] -%}
+          {% for fx in workstation_cloud_cli_cache_fixtures -%}
+          {% set ok = (fx.path | length > 0)
+            and (not fx.path.startswith('/tmp/'))
+            and (not fx.path.startswith('/var/tmp/'))
+            and fx.path.endswith('/.terraform.d/plugin-cache') -%}
+          {% if ok != fx.expect_valid -%}
+          {% set _ = errs.append(fx.name ~ ': expected=' ~ fx.expect_valid ~ ' got=' ~ ok) -%}
+          {% endif -%}
+          {% endfor -%}
+          {{ errs }}
+
+    - name: Assert synthetic plugin cache path fixtures evaluate accurately
+      ansible.builtin.assert:
+        that:
+          - workstation_cloud_cli_fixture_failures | length == 0
+        fail_msg: "Plugin cache fixture logic failed: {{ workstation_cloud_cli_fixture_failures }}"
+
+    - name: Read workstation_cloud_cli tasks/main.yaml and user .terraformrc
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ workstation_cloud_cli_tasks_file }}"
+        - "{{ workstation_cloud_cli_terraformrc_path }}"
+      register: workstation_cloud_cli_files
+
+    - name: Find any .terraform/providers symlinks pointing to ephemeral /tmp paths
+      ansible.builtin.command:
+        argv:
+          - find
+          - "{{ workstation_cloud_cli_workspace_root }}"
+          - -path
+          - "*/.terraform/providers/*"
+          - -type
+          - l
+          - -printf
+          - "%p -> %l\n"
+      register: workstation_cloud_cli_provider_symlinks
+      changed_when: false
+      failed_when: false
+
+    - name: Record persistent plugin cache contract failures
+      ansible.builtin.set_fact:
+        workstation_cloud_cli_failures: >-
+          {% set errs = [] -%}
+          {% set tasks_raw = workstation_cloud_cli_files.results[0].content | b64decode -%}
+          {% set rc_raw = workstation_cloud_cli_files.results[1].content | b64decode -%}
+          {% if 'plugin_cache_dir' not in tasks_raw or '.terraform.d/plugin-cache' not in tasks_raw -%}
+          {% set _ = errs.append('workstation_cloud_cli tasks must configure persistent .terraform.d/plugin-cache') -%}
+          {% endif -%}
+          {% if 'plugin_cache_dir' not in rc_raw
+            or workstation_cloud_cli_expected_cache_dir not in rc_raw
+            or '/tmp/' in rc_raw -%}
+          {% set _ = errs.append('~/.terraformrc must declare persistent plugin_cache_dir outside /tmp') -%}
+          {% endif -%}
+          {% set ephemeral_links = [] -%}
+          {% for line in (workstation_cloud_cli_provider_symlinks.stdout_lines | default([])) -%}
+          {% if ' -> /tmp/' in line or ' -> /var/tmp/' in line -%}
+          {% set _ = ephemeral_links.append(line) -%}
+          {% endif -%}
+          {% endfor -%}
+          {% if ephemeral_links | length > 0 -%}
+          {% set _ = errs.append('ephemeral /tmp provider symlinks remain: ' ~ (ephemeral_links | join(', '))) -%}
+          {% endif -%}
+          {{ errs }}
+
+    - name: Assert Terraform plugin cache persistence contract passes
+      ansible.builtin.assert:
+        that:
+          - workstation_cloud_cli_failures | length == 0
+        fail_msg: "Terraform plugin cache persistence failures: {{ workstation_cloud_cli_failures }}"

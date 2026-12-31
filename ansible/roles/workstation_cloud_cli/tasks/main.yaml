@@ -25,3 +25,27 @@
   tags:
     - az
     - azure
+
+- name: "Section D. Ensure persistent Terraform plugin cache outside /tmp"
+  vars:
+    workstation_cloud_cli_operator_home: "{{ lookup('env', 'HOME') }}"
+    workstation_cloud_cli_plugin_cache_dir: "{{ workstation_cloud_cli_operator_home }}/.terraform.d/plugin-cache"
+  tags:
+    - terraform
+    - plugin_cache
+  become: false
+  block:
+    - name: "Step D1. Create persistent Terraform plugin cache directory"
+      ansible.builtin.file:
+        path: "{{ workstation_cloud_cli_plugin_cache_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: "Step D2. Pin plugin_cache_dir in user .terraformrc"
+      ansible.builtin.lineinfile:
+        path: "{{ workstation_cloud_cli_operator_home }}/.terraformrc"
+        regexp: '^\s*plugin_cache_dir\s*='
+        line: 'plugin_cache_dir = "{{ workstation_cloud_cli_plugin_cache_dir }}"'
+        insertbefore: BOF
+        create: true
+        mode: "0644"

@@ -94,25 +94,37 @@
     entity: "{{ workstation_host_telemetry_operator_user }}"
     etype: user
     permissions: rwx
+    # Forces mask recalculation to restore operator write access after chmod 0755 resets the ACL mask.
+    recalculate_mask: mask
     state: present
   when:
     - workstation_host_telemetry_operator_user | length > 0
     - workstation_host_telemetry_host_telemetry_scrape.textfile_collector_dir | default('') | length > 0
 
-- name: "C5. Grant prometheus default read access on newly created textfile metrics"
-  ansible.posix.acl:
-    path: "{{ workstation_host_telemetry_host_telemetry_scrape.textfile_collector_dir }}"
-    entity: prometheus
-    etype: user
-    permissions: r
-    default: true
-    state: present
+- name: "C5. Grant and persist prometheus default read access on textfile metrics"
   when:
     - workstation_host_telemetry_operator_user | length > 0
     - workstation_host_telemetry_host_telemetry_scrape.textfile_collector_dir | default('') | length > 0
+  block:
+    - name: "C5a. Grant prometheus default read access on newly created textfile metrics"
+      ansible.posix.acl:
+        path: "{{ workstation_host_telemetry_host_telemetry_scrape.textfile_collector_dir }}"
+        entity: prometheus
+        etype: user
+        permissions: r
+        default: true
+        state: present
 
-# Configures the segment 250 routed libvirt bridge and renders Grafana Alloy config (ADR-143, ADR-144).
-# No firewalld ingress rules are opened on segment 250 per ADR-143.
+    - name: "C5b. Persist textfile collector ACL rules across reboots via tmpfiles.d"
+      ansible.builtin.template:
+        src: node-exporter-tmpfiles.conf.j2
+        dest: /etc/tmpfiles.d/z-node-exporter-acl.conf
+        owner: root
+        group: root
+        mode: "0644"
+
+# Configures the segment 250 routed libvirt bridge and renders Grafana Alloy config.
+# No firewalld ingress rules are opened on segment 250.
 - name: "Section D. Configure host log rendezvous network and Alloy shipper"
   when:
     - workstation_host_telemetry_log_rendezvous_cidr | length > 0
