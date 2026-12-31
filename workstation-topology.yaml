@@ -12,7 +12,7 @@ vault_bastion:
   # Vault allocates each cluster listener one port above its API listener. Port 8203 is therefore reserved for metrics.
   publish_backend_port: 8204
 
-# Observability Plane: dedicated libvirt routed segment exposing host metrics to observability scrapers (ADR-143).
+# Observability Plane: dedicated libvirt routed segment exposing host metrics to observability scrapers.
 # The foundation-vault-bastion layer allocates the subnet in the Vault registry for the host telemetry playbook to consume.
 host_telemetry_scrape:
   network_name: "host-telemetry-scrape"
@@ -23,10 +23,10 @@ host_telemetry_scrape:
     ip_field: "host_telemetry_scrape_ip"
   # Host TCP ports exposed to the scrape segment alongside vault_bastion.metrics_port (node_exporter and libvirt_exporter).
   host_exporter_ports: [9100, 9177]
-  # Directory scraped by prometheus-node-exporter --collector.textfile.directory (ADR-144).
+  # Directory scraped by prometheus-node-exporter --collector.textfile.directory.
   textfile_collector_dir: "/var/lib/prometheus/node-exporter"
 
-# Observability Plane: routed libvirt segment for shipping Bastion Vault server logs to Loki (ADR-143, ADR-144).
+# Observability Plane: routed libvirt segment for shipping Bastion Vault server logs to Loki.
 host_log_rendezvous:
   network_name: "host-log-rendezvous"
   loki_push_port: 443
@@ -58,6 +58,7 @@ operator_vault_proxy:
       generic-agent-criteria-source: "85419450"
       platform-observability: "87321619"
       terraform-provider-sshclient: "86090557"
+      on-premise-agent: "83830958"
   identities:
     credential-distributor-parent-group-governance:
       listen_port: 8210
@@ -70,7 +71,6 @@ operator_vault_proxy:
         - "platform/ai-provider"
       code_reviewer_variable_projects:
         - "parent-group-governance"
-        - "platform-engineering-lab/on-premise-agent"
         - "template/template-project"
         - "template/template-project-fullstack"
     platform-foundation:
@@ -118,6 +118,8 @@ operator_vault_proxy:
       listen_port: 8219
       allowed_read_registry_paths:
         - "platform/gitlab-group"
+        - "platform/network"
+        - "platform/vault-downstream"
     credential-distributor-personal:
       listen_port: 8220
       allowed_read_secret_paths: *organization_secret_reads
@@ -143,6 +145,13 @@ operator_vault_proxy:
       allowed_read_registry_paths: *platform_registry_reads
     break-glass-root:
       listen_port: 8223
+    credential-distributor-on-premise-agent:
+      listen_port: 8224
+      allowed_read_secret_paths: *organization_secret_reads
+      allowed_write_secret_paths: []
+      allowed_read_registry_paths: *platform_registry_reads
+      code_reviewer_variable_projects:
+        - "platform-engineering-lab/on-premise-agent"
 
 # Credential Lifecycle Plane: Automated service password rotation registry.
 service_admin_passwords:
