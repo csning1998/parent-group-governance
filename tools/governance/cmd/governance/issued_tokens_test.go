@@ -279,7 +279,7 @@ func TestRegisterGitLabGroupRunner(t *testing.T) {
 			t.Fatal(err)
 		}
 		content, err := os.ReadFile(filepath.Join(a.root, "gitlab-runner-configs/config.toml"))
-		if err != nil || !strings.Contains(string(content), `token        = "glrt-issued"`) || !strings.Contains(string(content), `url          = "https://gitlab.example.com"`) {
+		if err != nil || !strings.Contains(string(content), `token               = "glrt-issued"`) || !strings.Contains(string(content), `url                 = "https://gitlab.example.com"`) {
 			t.Fatalf("config.toml = %q, %v", content, err)
 		}
 		assertRequestsInclude(t, services.recorded(), "POST /user/runners")
