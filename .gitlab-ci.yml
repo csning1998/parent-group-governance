@@ -1,9 +1,9 @@
 ---
 include:
   - local: .gitlab/ci/modules-terraform.yml
-  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/core@1.9.0
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/core@1.10.0
     inputs:
-      reviewer_image: $CI_REGISTRY/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/reviewer:1.9.0
+      reviewer_image: $CI_REGISTRY/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/reviewer:1.10.0
       review_models:
         - 'triage-gemini-helium-medium'
         - 'triage-gemini-helium-high'
@@ -19,16 +19,16 @@ include:
       # The group runner is registered with the tag and reaches SonarQube on the host network sonarqube-ci-net.
       sonar_scanner_tags: ['sonarqube-network']
       sonar_go_coverage_path: 'tools/governance/coverage.out'
-  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/iac-terraform@1.9.0
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/iac-terraform@1.10.0
     inputs:
       # CKV_GLB_1, CKV_GLB_3, CKV_GLB_4: require GitLab Premium/Ultimate merge request approval and push rules.
       # CKV_TF_1: enforces commit-pinned Git URLs. Modules use immutable semantic versions from GitLab Terraform Registry.
       checkov_skip: 'CKV_GLB_1,CKV_GLB_3,CKV_GLB_4,CKV_TF_1'
       terraform_test_allow_empty: false
-  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/iac-ansible@1.9.0
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/iac-ansible@1.10.0
     inputs:
       ansible_globs: ['ansible/**/*']
-  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/lang-go@1.9.0
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/lang-go@1.10.0
     inputs:
       go_image: 'golang:1.27-alpine' # ML-DSA certificate handling MUST build with Go 1.27
       golangci_image: 'golangci/golangci-lint:v2.15.0-alpine'
@@ -40,9 +40,9 @@ include:
           'tools/governance/go.mod',
           'tools/governance/go.sum',
         ]
-  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/auto-tag@1.9.0
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/auto-tag@1.10.0
     inputs:
-      reviewer_image: $CI_REGISTRY/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/reviewer:1.9.0
+      reviewer_image: $CI_REGISTRY/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/reviewer:1.10.0
 
 test:go:
   rules:
