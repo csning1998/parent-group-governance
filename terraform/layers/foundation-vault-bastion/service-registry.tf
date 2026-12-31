@@ -26,7 +26,12 @@ resource "vault_kv_secret_v2" "registry_platform_network_allocation" {
     host_log_rendezvous_cidr         = local.host_segment_cidrs.host_log_rendezvous
     host_log_rendezvous_ip           = local.host_log_rendezvous_ip
     host_log_rendezvous_server_names = jsonencode(local.host_log_rendezvous_server_names)
-    network_baseline                 = jsonencode(local.network_baseline)
+    host_telemetry_scrape_ports = jsonencode({
+      node_exporter_port    = local.workstation.host_telemetry_scrape.host_exporter_ports[0]
+      libvirt_exporter_port = local.workstation.host_telemetry_scrape.host_exporter_ports[1]
+      vault_metrics_port    = local.workstation.vault_bastion.metrics_port
+    })
+    network_baseline = jsonencode(local.network_baseline)
   })
 }
 
@@ -70,6 +75,28 @@ resource "vault_kv_secret_v2" "registry_tenant_bastion" {
     # Each key names an auth scope: owned for auth/<code>-* mounts, approle and gitlab for the shared mounts.
     assignable_policies = jsonencode(local.tenant_assignable[each.key])
   })
+}
+
+moved {
+  from = vault_kv_secret_v2.registry_platform_vault_downstream_bootstrap[0]
+  to   = vault_kv_secret_v2.registry_platform_vault_downstream_bootstrap
+}
+
+resource "vault_kv_secret_v2" "registry_platform_vault_downstream_bootstrap" {
+  provider = vault.bastion
+  mount    = vault_mount.registry.path
+  name     = "platform/vault-downstream/bootstrap"
+  data_json = jsonencode({
+    endpoint       = local.vault_downstream_bootstrap.endpoint
+    fqdn           = local.vault_downstream_bootstrap.fqdn
+    jwt_auth_mount = local.vault_downstream_bootstrap.jwt_auth_mount
+    jwt_audience   = local.vault_downstream_bootstrap.jwt_audience
+    ca_cert_pem = join("\n", [
+      for algo in sort(keys(vault_pki_secret_backend_root_cert.root)) : trimspace(vault_pki_secret_backend_root_cert.root[algo].certificate)
+    ])
+  })
+
+  depends_on = [terraform_data.vault_downstream_bootstrap_validation]
 }
 
 # The tenant cannot rewrite the policy, because the tenant ACL does not grant any write on sys/policies/acl.

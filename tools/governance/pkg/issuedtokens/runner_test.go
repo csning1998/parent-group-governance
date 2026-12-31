@@ -155,9 +155,12 @@ func assertRunnerConfig(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 	for _, line := range []string{
-		`name         = "example-governance-shared-podman-runner"`,
-		`url          = "` + exampleGitLabURL + `"`,
-		`token        = "glrt-issued"`,
+		`concurrent = 6`,
+		`check_interval = 1`,
+		`name                = "example-governance-shared-podman-runner"`,
+		`url                 = "` + exampleGitLabURL + `"`,
+		`token               = "glrt-issued"`,
+		`request_concurrency = 3`,
 	} {
 		if !strings.Contains(string(content), line) {
 			t.Fatalf("config.toml lacks %s", line)

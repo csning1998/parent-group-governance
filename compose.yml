@@ -36,7 +36,7 @@ services:
       - ./vault/tls:/opt/vault/tls
       # Mounts the host directory receiving the file audit log configured by foundation-vault-bastion.
       - ./vault/audit:/opt/vault/audit
-      # Mounts the host directory receiving Bastion Vault server operational logs (ADR-144).
+      # Mounts the host directory receiving Bastion Vault server operational logs.
       - ./vault/logs:/opt/vault/logs
     user: "${HOST_UID}:${HOST_GID}"
     cap_add:
@@ -127,7 +127,7 @@ services:
     userns_mode: keep-id
     restart: always
 
-  # Ships Bastion Vault server operational logs (excluding audit logs) to the segment 250 rendezvous (ADR-144).
+  # Ships Bastion Vault server operational logs (excluding audit logs) to the segment 250 rendezvous.
   vault-log-shipper:
     image: docker.io/grafana/alloy:v1.10.0
     container_name: parent-group-governance-vault-log-shipper

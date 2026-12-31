@@ -1,0 +1,6 @@
+{
+    "endpoint": "https://10.20.127.250:443",
+    "fqdn": "vault.vault-downstream.production.example.internal",
+    "jwt_auth_mount": "platform-foundation-spire-child-jwt-svid-provider",
+    "jwt_audience": "platform-foundation-vault-downstream-frontend"
+}

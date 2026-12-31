@@ -387,6 +387,63 @@ Because `semanage fcontext` binds literal filesystem paths, relocating the repos
 
 `workstation_host_telemetry` establishes three host artifacts: the `host-telemetry-scrape` bridge (third octet `249`, ADR-143), firewalld policy `host-telemetry-to-host` (priority `-2`, target `CONTINUE`, admitting `vault_bastion.metrics_port` and `host_telemetry_scrape.host_exporter_ports` prior to `libvirt-to-host`), and the local fact `/etc/ansible/facts.d/host_telemetry.fact` storing `scrape_ip` for subsequent `workstation_libvirt` executions. Regenerating `vault/tls/` with `./governance vault generate-tls` drops the scrape IP SAN and requires executing `./governance host apply-host-telemetry` again.
 
+### Item C. Host Operational Recovery and Change Procedures
+
+#### Item C.1 Consumer Registry Permission Verification
+
+`registry` is a standalone KV version 2 mount distinct from `secret`. After changing `allowed_read_registry_paths` in `workstation-topology.yaml`, apply `terraform/layers/foundation-vault-bastion` and verify access with `-mount=registry` instead of `-mount=secret`:
+
+```bash
+cd terraform/layers/foundation-vault-bastion
+terraform plan
+terraform apply
+terraform plan -detailed-exitcode
+
+(
+    eval "$("$HOME/.local/bin/vault-proxy-env" consumer-platform-observability)"
+    vault kv get -mount=registry -format=json platform/network/allocation | jq '.data.data | keys'
+)
+```
+
+#### Item C.2 Textfile Collector ACL Mask Reset
+
+An external package upgrade or `chmod 0755` on `/var/lib/prometheus/node-exporter` resets the POSIX ACL mask to `r-x`, masking the operator entry and causing `vault-audit-check.service` to fail with `PermissionError`. Task `C4` in `ansible/roles/workstation_host_telemetry/tasks/main.yaml` sets `recalculate_mask: mask` to recalculate the mask during playbook runs. Restore access and verify the timer unit with:
+
+```bash
+./governance host apply-host-telemetry
+getfacl /var/lib/prometheus/node-exporter | grep -E 'user:|mask::'
+systemctl --user start vault-audit-check.service
+systemctl --user status vault-audit-check.service --no-pager
+```
+
+For immediate recovery without running Ansible, apply `sudo setfacl -m m::rwx /var/lib/prometheus/node-exporter` before starting `vault-audit-check.service`.
+
+#### Item C.3 Rebuilt Libvirt Networks and Terminator Reload
+
+When `host-telemetry-scrape`, `host-log-rendezvous`, or `vault-bastion-publish` are removed or recreated, run `./governance host apply-host-telemetry` twice to confirm convergence (`changed=0` on the second run). Whenever task `F6` reports a change to `publish-network`, recreate `vault-terminator` to bind the container to the rebuilt bridge:
+
+```bash
+./governance host apply-host-telemetry
+podman compose up -d --force-recreate vault-terminator
+```
+
+#### Item C.4 GitLab Runner Template Sync and Missing Podman Socket
+
+`./governance credentials issue gitlab-group-runner` refuses to overwrite an existing `gitlab-runner-configs/config.toml`. When changing `tools/governance/pkg/issuedtokens/runner_config.toml.tmpl`, update three targets together:
+
+- Update the assertions in `tools/governance/pkg/issuedtokens/runner_test.go` to match exact whitespace alignment and concurrency keys, then run `go test -race ./pkg/issuedtokens/...`.
+- Manually edit the existing live `gitlab-runner-configs/config.toml` if the running runner requires the new concurrency values.
+- Restart `parent-group-governance-gitlab-runner` and inspect `max_builds=` in the logs to confirm the loaded configuration.
+
+If `podman restart` fails with `cannot stat /run/user/1000/podman/podman.sock` while `podman.socket` still reports `active (listening)`, recreate the socket before starting the runner container:
+
+```bash
+systemctl --user restart podman.socket
+ls -la "/run/user/$(id -u)/podman/podman.sock"
+podman start parent-group-governance-gitlab-runner
+podman logs --tail 15 parent-group-governance-gitlab-runner
+```
+
 ## Section 4. Governance CLI and Terraform Layers
 
 ### Item A. CLI Surface, Environment File, and Root Token Lifecycle
@@ -474,28 +531,28 @@ Automated MR reviews run with Gemini-only slots declared in `.gitlab/reviewer.ym
 
 ### Review Lenses
 
-| Lens          | Prompt File                                     | `google_search` | Focus and Scope                                                                                                 |
-| :------------ | :---------------------------------------------- | :-------------- | :-------------------------------------------------------------------------------------------------------------- |
-| `triage`      | `.gitlab/code_review_guidelines/triage.md`      | `false`         | Fast single-file pass for obvious typos, nil or error-handling gaps, and dead branches.                         |
-| `correctness` | `.gitlab/code_review_guidelines/correctness.md` | `false`         | Cross-function logic, type contracts, concurrency, algorithmic invariants, and resource lifecycle defects.      |
-| `iac-ops`     | `.gitlab/code_review_guidelines/iac_ops.md`     | `true`          | Terraform, Ansible, CI YAML, drift/idempotency, state safety, and operational regression checks.                |
-| `security`    | `.gitlab/code_review_guidelines/security.md`    | `true`          | Secret exposure, IAM/privilege escalation, injection, trust boundaries, and unsafe input handling.              |
-| `generic`     | `.gitlab/code_review_guidelines/generic_rules.md` | `true`        | Original broad multi-domain checklist covering core, language-specific, and infrastructure rules.               |
+| Lens          | Prompt File                                       | `google_search` | Focus and Scope                                                                                            |
+| :------------ | :------------------------------------------------ | :-------------- | :--------------------------------------------------------------------------------------------------------- |
+| `triage`      | `.gitlab/code_review_guidelines/triage.md`        | `false`         | Fast single-file pass for obvious typos, nil or error-handling gaps, and dead branches.                    |
+| `correctness` | `.gitlab/code_review_guidelines/correctness.md`   | `false`         | Cross-function logic, type contracts, concurrency, algorithmic invariants, and resource lifecycle defects. |
+| `iac-ops`     | `.gitlab/code_review_guidelines/iac_ops.md`       | `true`          | Terraform, Ansible, CI YAML, drift/idempotency, state safety, and operational regression checks.           |
+| `security`    | `.gitlab/code_review_guidelines/security.md`      | `true`          | Secret exposure, IAM/privilege escalation, injection, trust boundaries, and unsafe input handling.         |
+| `generic`     | `.gitlab/code_review_guidelines/generic_rules.md` | `true`          | Original broad multi-domain checklist covering core, language-specific, and infrastructure rules.          |
 
 ### Model and Reasoning Tier Selection
 
-| Button / Slot Name                | Model             | `reasoning_level` | Status  | When to Trigger                                                                              |
-| :-------------------------------- | :---------------- | :---------------- | :------ | :------------------------------------------------------------------------------------------- |
-| `triage-gemini-helium-medium`     | `gemini-helium`   | `medium`          | Active  | Routine first-pass check on small diffs (fast, lower token cost).                            |
-| `triage-gemini-helium-high`       | `gemini-helium`   | `high`            | Active  | Larger diffs needing a thorough single-file sweep without deep cross-file tracing.           |
-| `correctness-gemini-4-neon-high`  | `gemini-4-neon`   | `high`            | Active  | Standard code or test logic changes.                                                         |
-| `correctness-gemini-4-neon-xhigh` | `gemini-4-neon`   | `xhigh`           | Active  | Complex refactors, concurrency, state machines, or subtle boundary/math defects.             |
-| `iac-ops-gemini-4-neon-high`      | `gemini-4-neon`   | `high`            | Active  | Standard Terraform, Ansible, or CI configuration changes.                                    |
-| `iac-ops-gemini-4-neon-xhigh`     | `gemini-4-neon`   | `xhigh`           | Active  | Multi-layer state/module refactors, bootstrap flows, or high-impact infrastructure changes.  |
-| `security-gemini-4-neon-high`     | `gemini-4-neon`   | `high`            | Active  | Standard auth, permission, input-handling, or config-isolation changes.                      |
-| `security-gemini-4-neon-xhigh`    | `gemini-4-neon`   | `xhigh`           | Active  | High-risk changes touching credentials, WIF, IAM, SELinux, network, or secret distribution.  |
-| `generic-gemini-4-neon-high`      | `gemini-4-neon`   | `high`            | Active  | Broad single-button full-diff review across all domains at balanced speed and cost.          |
-| `generic-gemini-4-carbon-high`    | `gemini-4-carbon` | `high`            | Active  | Broad single-button full-diff review at peak Gemini 4 reasoning depth (no `xhigh` on Carbon). |
+| Button / Slot Name                | Model             | `reasoning_level` | Status  | When to Trigger                                                                                 |
+| :-------------------------------- | :---------------- | :---------------- | :------ | :---------------------------------------------------------------------------------------------- |
+| `triage-gemini-helium-medium`     | `gemini-helium`   | `medium`          | Active  | Routine first-pass check on small diffs (fast, lower token cost).                               |
+| `triage-gemini-helium-high`       | `gemini-helium`   | `high`            | Active  | Larger diffs needing a thorough single-file sweep without deep cross-file tracing.              |
+| `correctness-gemini-4-neon-high`  | `gemini-4-neon`   | `high`            | Active  | Standard code or test logic changes.                                                            |
+| `correctness-gemini-4-neon-xhigh` | `gemini-4-neon`   | `xhigh`           | Active  | Complex refactors, concurrency, state machines, or subtle boundary/math defects.                |
+| `iac-ops-gemini-4-neon-high`      | `gemini-4-neon`   | `high`            | Active  | Standard Terraform, Ansible, or CI configuration changes.                                       |
+| `iac-ops-gemini-4-neon-xhigh`     | `gemini-4-neon`   | `xhigh`           | Active  | Multi-layer state/module refactors, bootstrap flows, or high-impact infrastructure changes.     |
+| `security-gemini-4-neon-high`     | `gemini-4-neon`   | `high`            | Active  | Standard auth, permission, input-handling, or config-isolation changes.                         |
+| `security-gemini-4-neon-xhigh`    | `gemini-4-neon`   | `xhigh`           | Active  | High-risk changes touching credentials, WIF, IAM, SELinux, network, or secret distribution.     |
+| `generic-gemini-4-neon-high`      | `gemini-4-neon`   | `high`            | Active  | Broad single-button full-diff review across all domains at balanced speed and cost.             |
+| `generic-gemini-4-carbon-high`    | `gemini-4-carbon` | `high`            | Active  | Broad single-button full-diff review at peak Gemini 4 reasoning depth (no `xhigh` on Carbon).   |
 | `security-gemini-4-carbon-high`   | `gemini-4-carbon` | `high`            | Standby | Configured in `.gitlab/reviewer.yml`; add to `review_models` for deep vulnerability escalation. |
 
 `gemini-helium` enforces a floor at `medium` (omitting `minimal` and `low`). `gemini-4-carbon` supports `low`, `medium`, and `high` only, capping its highest tier at `high`.

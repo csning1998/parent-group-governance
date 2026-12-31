@@ -20,7 +20,7 @@ const (
 )
 
 var (
-	// Enforces prefix-free SemVer 2.0.0 so collection tags match ADR-138 without leading "v".
+	// Enforces prefix-free SemVer 2.0.0 to match collection tag format without a leading "v".
 	semverPattern    = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$`)
 	sha256HexPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )

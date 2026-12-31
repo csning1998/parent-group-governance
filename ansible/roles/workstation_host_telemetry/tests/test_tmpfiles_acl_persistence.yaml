@@ -1,0 +1,94 @@
+---
+- name: Verify workstation_host_telemetry persists textfile collector ACL across reboots
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    workstation_host_telemetry_role_root: "{{ playbook_dir | dirname }}"
+    workstation_host_telemetry_tasks_file: "{{ workstation_host_telemetry_role_root }}/tasks/main.yaml"
+    workstation_host_telemetry_tmpfiles_template: >-
+      {{ workstation_host_telemetry_role_root }}/templates/node-exporter-tmpfiles.conf.j2
+    workstation_host_telemetry_operator_user: example_operator
+    workstation_host_telemetry_host_telemetry_scrape:
+      textfile_collector_dir: /var/lib/example-exporter
+    workstation_host_telemetry_dropin_pattern: '^/etc/tmpfiles\.d/[a-z0-9-]+\.conf$'
+
+  tasks:
+    - name: Check that the tmpfiles ACL template exists
+      ansible.builtin.stat:
+        path: "{{ workstation_host_telemetry_tmpfiles_template }}"
+      register: workstation_host_telemetry_tmpfiles_stat
+
+    - name: Assert the tmpfiles ACL template exists
+      ansible.builtin.assert:
+        that:
+          - workstation_host_telemetry_tmpfiles_stat.stat.exists
+        fail_msg: "Missing tmpfiles.d template: {{ workstation_host_telemetry_tmpfiles_template }}"
+
+    - name: Render the tmpfiles ACL template with synthetic fixture inputs
+      ansible.builtin.set_fact:
+        workstation_host_telemetry_rendered_tmpfiles: >-
+          {{ lookup('ansible.builtin.template', workstation_host_telemetry_tmpfiles_template) }}
+
+    - name: Assert rendered tmpfiles rules grant persistent operator rwx and default prometheus read ACLs
+      ansible.builtin.assert:
+        that:
+          - >-
+            workstation_host_telemetry_rendered_tmpfiles is search(
+              '(?m)^a\+\s+/var/lib/example-exporter\s+-\s+-\s+-\s+-\s+u:example_operator:rwx'
+            )
+          - >-
+            workstation_host_telemetry_rendered_tmpfiles is search(
+              '(?m)^a\+\s+/var/lib/example-exporter\s+-\s+-\s+-\s+-\s+d:u:prometheus:r--'
+            )
+          - >-
+            workstation_host_telemetry_rendered_tmpfiles is search(
+              '(?m)^a\+\s+/var/lib/example-exporter\s+-\s+-\s+-\s+-\s+m::rwx'
+            )
+          - "'csning1998' not in workstation_host_telemetry_rendered_tmpfiles"
+        fail_msg: >-
+          Rendered tmpfiles.d content does not declare persistent ACL rules for synthetic inputs:
+          {{ workstation_host_telemetry_rendered_tmpfiles }}
+
+    - name: Read workstation_host_telemetry tasks/main.yaml
+      ansible.builtin.slurp:
+        src: "{{ workstation_host_telemetry_tasks_file }}"
+      register: workstation_host_telemetry_tasks_raw
+
+    - name: Assert tasks/main.yaml deploys the tmpfiles ACL drop-in under /etc/tmpfiles.d/
+      ansible.builtin.assert:
+        that:
+          - tmpfiles_deploy_tasks | length == 1
+          - >-
+            (tmpfiles_deploy_tasks[0]['ansible.builtin.template'].dest | string)
+            is match(workstation_host_telemetry_dropin_pattern)
+          - tmpfiles_deploy_tasks[0]['ansible.builtin.template'].mode == '0644'
+        fail_msg: >-
+          tasks/main.yaml must deploy node-exporter-tmpfiles.conf.j2 to /etc/tmpfiles.d/*.conf with mode 0644.
+          found={{ tmpfiles_deploy_tasks }}
+      vars:
+        parsed_tasks: "{{ (workstation_host_telemetry_tasks_raw.content | b64decode) | from_yaml }}"
+        flattened_tasks: >-
+          {{
+            (
+              parsed_tasks
+              | rejectattr('block', 'defined')
+              | list
+            ) + (
+              parsed_tasks
+              | selectattr('block', 'defined')
+              | map(attribute='block')
+              | flatten
+            )
+          }}
+        tmpfiles_deploy_tasks: >-
+          {% set found = [] -%}
+          {% for task in flattened_tasks -%}
+          {% if 'ansible.builtin.template' in task -%}
+          {% set tpl = task['ansible.builtin.template'] -%}
+          {% if tpl is mapping and tpl.src | default('') == 'node-exporter-tmpfiles.conf.j2' -%}
+          {% set _ = found.append(task) -%}
+          {% endif -%}
+          {% endif -%}
+          {% endfor -%}
+          {{ found }}

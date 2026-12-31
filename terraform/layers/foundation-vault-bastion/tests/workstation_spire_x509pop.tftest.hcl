@@ -22,6 +22,18 @@ override_data {
 }
 
 override_data {
+  target = data.vault_generic_secret.vault_downstream_bootstrap
+  values = {
+    data = {
+      endpoint       = "https://172.16.127.250:443"
+      fqdn           = "vault.vault-downstream.production.example.internal"
+      jwt_auth_mount = "platform-foundation-spire-child-jwt-svid-provider"
+      jwt_audience   = "platform-foundation-vault-downstream-frontend"
+    }
+  }
+}
+
+override_data {
   target = data.local_file.vault_bastion_operator_ca
   values = {
     content = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"

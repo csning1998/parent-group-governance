@@ -9,6 +9,11 @@ locals {
         capability = "issue"
         reason     = "security-vault-downstream-pki signs the Downstream Vault intermediate CA through the platform-foundation Vault Proxy."
       },
+      {
+        path       = "${vault_mount.pki_constrained["pki-intermediate-vault-downstream"].path}/issuer/ml-dsa-87/sign-intermediate"
+        capability = "issue"
+        reason     = "security-vault-downstream-pki signs the Downstream Vault ML-DSA-87 intermediate CA through the platform-foundation Vault Proxy."
+      },
     ]
   }
 
