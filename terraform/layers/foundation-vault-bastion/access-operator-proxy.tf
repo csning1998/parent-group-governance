@@ -247,7 +247,7 @@ resource "vault_policy" "operator_credential_rotator" {
   })
 }
 
-# The break-glass-root identity manages generate-root attempts without sudo or secret read access (ADR-145).
+# The break-glass-root identity manages generate-root attempts without sudo or secret read access.
 resource "vault_policy" "operator_break_glass_root" {
   for_each = local.operator_break_glass_root_identities
 
