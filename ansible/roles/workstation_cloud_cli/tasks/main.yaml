@@ -48,4 +48,4 @@
         line: 'plugin_cache_dir = "{{ workstation_cloud_cli_plugin_cache_dir }}"'
         insertbefore: BOF
         create: true
-        mode: "0644"
+        mode: "0600"

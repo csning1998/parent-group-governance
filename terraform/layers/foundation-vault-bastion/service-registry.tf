@@ -95,6 +95,8 @@ resource "vault_kv_secret_v2" "registry_platform_vault_downstream_bootstrap" {
       for algo in sort(keys(vault_pki_secret_backend_root_cert.root)) : trimspace(vault_pki_secret_backend_root_cert.root[algo].certificate)
     ])
   })
+
+  depends_on = [terraform_data.vault_downstream_bootstrap_validation]
 }
 
 # The tenant cannot rewrite the policy, because the tenant ACL does not grant any write on sys/policies/acl.

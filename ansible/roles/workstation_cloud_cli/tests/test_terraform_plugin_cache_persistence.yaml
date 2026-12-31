@@ -75,6 +75,9 @@
           {% if 'plugin_cache_dir' not in tasks_raw or '.terraform.d/plugin-cache' not in tasks_raw -%}
           {% set _ = errs.append('workstation_cloud_cli tasks must configure persistent .terraform.d/plugin-cache') -%}
           {% endif -%}
+          {% if 'mode: "0600"' not in tasks_raw or 'mode: "0644"' in tasks_raw -%}
+          {% set _ = errs.append('workstation_cloud_cli tasks must restrict ~/.terraformrc to mode 0600') -%}
+          {% endif -%}
           {% if 'plugin_cache_dir' not in rc_raw
             or workstation_cloud_cli_expected_cache_dir not in rc_raw
             or '/tmp/' in rc_raw -%}
