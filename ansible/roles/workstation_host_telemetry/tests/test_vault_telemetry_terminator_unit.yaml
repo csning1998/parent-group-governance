@@ -1,0 +1,39 @@
+---
+- name: Verify workstation_host_telemetry renders vault-telemetry-terminator systemd user unit
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    workstation_host_telemetry_role_root: "{{ playbook_dir | dirname }}"
+    workstation_host_telemetry_unit_template: >-
+      {{ workstation_host_telemetry_role_root }}/templates/vault-telemetry-terminator.service.j2
+    workstation_host_telemetry_repository: /home/example/parent-group-governance
+
+  tasks:
+    - name: Render vault-telemetry-terminator.service.j2 with synthetic repository path
+      ansible.builtin.set_fact:
+        workstation_host_telemetry_rendered_unit: >-
+          {{ lookup('ansible.builtin.template', workstation_host_telemetry_unit_template) }}
+
+    - name: Assert rendered user unit gates startup on haproxy-telemetry.cfg and uses host-telemetry profile
+      ansible.builtin.assert:
+        that:
+          - >-
+            'ConditionPathExists=/home/example/parent-group-governance/vault/terminator/haproxy-telemetry.cfg'
+            in workstation_host_telemetry_rendered_unit
+          - >-
+            'WorkingDirectory=/home/example/parent-group-governance'
+            in workstation_host_telemetry_rendered_unit
+          - >-
+            '--profile host-telemetry up -d vault-telemetry-terminator'
+            in workstation_host_telemetry_rendered_unit
+          - >-
+            'ExecStop=/usr/bin/podman compose -f /home/example/parent-group-governance/compose.yml
+            --profile host-telemetry stop vault-telemetry-terminator'
+            in workstation_host_telemetry_rendered_unit
+          - "'WantedBy=default.target' in workstation_host_telemetry_rendered_unit"
+          - "'podman-user-wait-network-online.service' in workstation_host_telemetry_rendered_unit"
+        fail_msg: >-
+          vault-telemetry-terminator.service.j2 must gate on haproxy-telemetry.cfg, wait for
+          podman-user-wait-network-online.service, and run compose with --profile host-telemetry
+          on both ExecStart and ExecStop.

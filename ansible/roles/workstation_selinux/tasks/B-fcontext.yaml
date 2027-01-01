@@ -131,3 +131,42 @@
     - name: "Block B4: Restore system policy labels failed"
       ansible.builtin.fail:
         msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"
+
+# Extracted files copied from container /tmp can carry per-container MCS labels inside shared s0 runner volumes.
+- name: "Block B5: Restore GitLab Runner cache volume labels"
+  block:
+    - name: "B5a. Find rootless Podman GitLab Runner cache volumes"
+      ansible.builtin.find:
+        paths:
+          - "{{ workstation_selinux_home }}/.local/share/containers/storage/volumes"
+        patterns:
+          - '^runner-[0-9a-f]+-cache-[0-9a-f]+(-protected)?$'
+        use_regex: true
+        file_type: directory
+        recurse: false
+      register: workstation_selinux_runner_volumes
+      changed_when: false
+
+    - name: "B5b. Dry-run restorecon on GitLab Runner cache volumes"
+      ansible.builtin.command:
+        cmd: restorecon -RFnv "{{ item.path }}"
+      loop: "{{ workstation_selinux_runner_volumes.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      register: workstation_selinux_runner_volumes_dry
+      check_mode: false
+      changed_when: false
+
+    - name: "B5c. Apply restorecon -F when a GitLab Runner cache volume drifted"
+      ansible.builtin.command:
+        cmd: restorecon -RFv "{{ item.item.path }}"
+      loop: "{{ workstation_selinux_runner_volumes_dry.results }}"
+      loop_control:
+        label: "{{ item.item.path | basename }}"
+      when: item.stdout | default('') | length > 0
+      changed_when: true
+
+  rescue:
+    - name: "Block B5: Restore GitLab Runner cache volume labels failed"
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"

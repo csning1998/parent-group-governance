@@ -161,6 +161,8 @@ func assertRunnerConfig(t *testing.T, path string) {
 		`url                 = "` + exampleGitLabURL + `"`,
 		`token               = "glrt-issued"`,
 		`request_concurrency = 3`,
+		`pull_policy                  = ["if-not-present"]`,
+		`allowed_pull_policies        = ["always", "if-not-present"]`,
 	} {
 		if !strings.Contains(string(content), line) {
 			t.Fatalf("config.toml lacks %s", line)
