@@ -156,7 +156,6 @@
       register: workstation_selinux_runner_volumes_dry
       check_mode: false
       changed_when: false
-      failed_when: false
 
     - name: "B5c. Apply restorecon -F when a GitLab Runner cache volume drifted"
       ansible.builtin.command:
