@@ -27,8 +27,13 @@
           - >-
             '--profile host-telemetry up -d vault-telemetry-terminator'
             in workstation_host_telemetry_rendered_unit
+          - >-
+            'ExecStop=/usr/bin/podman compose -f /home/example/parent-group-governance/compose.yml
+            --profile host-telemetry stop vault-telemetry-terminator'
+            in workstation_host_telemetry_rendered_unit
           - "'WantedBy=default.target' in workstation_host_telemetry_rendered_unit"
           - "'podman-user-wait-network-online.service' in workstation_host_telemetry_rendered_unit"
         fail_msg: >-
           vault-telemetry-terminator.service.j2 must gate on haproxy-telemetry.cfg, wait for
-          podman-user-wait-network-online.service, and run compose with --profile host-telemetry.
+          podman-user-wait-network-online.service, and run compose with --profile host-telemetry
+          on both ExecStart and ExecStop.

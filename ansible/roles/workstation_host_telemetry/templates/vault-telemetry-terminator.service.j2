@@ -10,6 +10,7 @@ Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory={{ workstation_host_telemetry_repository }}
 ExecStart=/usr/bin/podman compose -f {{ workstation_host_telemetry_repository }}/compose.yml --profile host-telemetry up -d vault-telemetry-terminator
+ExecStop=/usr/bin/podman compose -f {{ workstation_host_telemetry_repository }}/compose.yml --profile host-telemetry stop vault-telemetry-terminator
 
 [Install]
 WantedBy=default.target

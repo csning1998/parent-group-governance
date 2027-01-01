@@ -224,6 +224,13 @@
           [loginctl, enable-linger, "{{ workstation_host_telemetry_operator_user }}"]
         creates: "/var/lib/systemd/linger/{{ workstation_host_telemetry_operator_user }}"
 
+    - name: "E4b. Wait for operator systemd user D-Bus socket"
+      ansible.builtin.wait_for:
+        path: "/run/user/{{ ansible_facts.getent_passwd[workstation_host_telemetry_operator_user][1] }}/bus"
+        state: present
+        timeout: 30
+      when: not ansible_check_mode
+
     - name: "E5. Enable vault-telemetry-terminator user unit"
       become: true
       become_user: "{{ workstation_host_telemetry_operator_user }}"
