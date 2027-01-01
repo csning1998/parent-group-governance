@@ -44,6 +44,11 @@ workstation_selinux_fcontext_present:
   # A recreated runner container receives new MCS categories. The s0 level admits every category pair.
   - target: "{{ workstation_selinux_repository }}/gitlab-runner-configs(/.*)?"
     ftype: a
+  # Rootless Podman runner volumes are shared across helper and build containers with distinct MCS pairs.
+  - target: >-
+      {{ workstation_selinux_home
+      ~ '/.local/share/containers/storage/volumes/runner-[0-9a-f]+-cache-[0-9a-f]+(-protected)?(/.*)?' }}
+    ftype: a
   - target: "{{ workstation_selinux_repository }}/.git(/.*)?"
     ftype: a
   - target: "{{ workstation_selinux_repository }}/.gitleaks.toml"
