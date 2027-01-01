@@ -188,6 +188,54 @@
         - workstation_host_telemetry_operator_user | length > 0
         - workstation_host_telemetry_pki_root_ca_pem | length > 0
 
+# Installs a dedicated user unit to start vault-telemetry-terminator on boot without enabling podman-restart.service.
+- name: "Section E. Persist vault-telemetry-terminator as a systemd user unit"
+  when:
+    - workstation_host_telemetry_operator_user | length > 0
+    - workstation_host_telemetry_repository | length > 0
+  block:
+    - name: "E1. Resolve operator account home and UID"
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ workstation_host_telemetry_operator_user }}"
+
+    - name: "E2. Create systemd user unit directory"
+      ansible.builtin.file:
+        path: "{{ ansible_facts.getent_passwd[workstation_host_telemetry_operator_user][4] }}/.config/systemd/user"
+        state: directory
+        owner: "{{ workstation_host_telemetry_operator_user }}"
+        group: "{{ workstation_host_telemetry_operator_user }}"
+        mode: "0755"
+
+    - name: "E3. Render vault-telemetry-terminator systemd user unit"
+      ansible.builtin.template:
+        src: vault-telemetry-terminator.service.j2
+        dest: >-
+          {{ ansible_facts.getent_passwd[workstation_host_telemetry_operator_user][4]
+          }}/.config/systemd/user/vault-telemetry-terminator.service
+        owner: "{{ workstation_host_telemetry_operator_user }}"
+        group: "{{ workstation_host_telemetry_operator_user }}"
+        mode: "0644"
+      register: _workstation_host_telemetry_unit
+
+    - name: "E4. Enable lingering for the operator"
+      ansible.builtin.command:
+        argv:
+          [loginctl, enable-linger, "{{ workstation_host_telemetry_operator_user }}"]
+        creates: "/var/lib/systemd/linger/{{ workstation_host_telemetry_operator_user }}"
+
+    - name: "E5. Enable vault-telemetry-terminator user unit"
+      become: true
+      become_user: "{{ workstation_host_telemetry_operator_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[workstation_host_telemetry_operator_user][1] }}"
+      ansible.builtin.systemd_service:
+        name: vault-telemetry-terminator.service
+        scope: user
+        enabled: true
+        daemon_reload: "{{ _workstation_host_telemetry_unit.changed }}"
+      when: not ansible_check_mode
+
 - name: "C6. Report the terminator and log shipper commands"
   ansible.builtin.debug:
     msg: >-

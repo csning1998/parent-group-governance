@@ -1,0 +1,15 @@
+# Rendered by the parent-group-governance role workstation_host_telemetry.
+[Unit]
+Description=Bastion Vault telemetry HAProxy terminator
+ConditionPathExists={{ workstation_host_telemetry_repository }}/vault/terminator/haproxy-telemetry.cfg
+Wants=podman-user-wait-network-online.service
+After=podman-user-wait-network-online.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ workstation_host_telemetry_repository }}
+ExecStart=/usr/bin/podman compose -f {{ workstation_host_telemetry_repository }}/compose.yml --profile host-telemetry up -d vault-telemetry-terminator
+
+[Install]
+WantedBy=default.target
